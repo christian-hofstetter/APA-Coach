@@ -418,7 +418,7 @@ const rules = {
     ],
   },
   "reference-forbidden-phrases": {
-    name: "Veraltete Formulierungen („Zugriff am …“)",
+    name: "Veraltete Formulierungen („Available at“, „accessed“)",
     category: "references",
     howToFix: [
         "APA does not use \"Available at\" before a URL — write the URL directly without that phrase.",
@@ -487,6 +487,68 @@ const rules = {
         message: "Diese Literaturangabe ist deutsch, verwendet aber eine englische Abkürzung.",
         howToFix: "Deutsche Literaturangaben verwenden immer die deutschen Abkürzungen „Hrsg.“, „Aufl.“ und „S.“.",
         example: (text) => swapAbbreviation(text),
+      },
+    },
+  },
+  "reference-publisher-location": {
+    name: "Verlagsort (APA 6)",
+    category: "references",
+    howToFix: [
+      "APA 7 nennt nur den Verlag, nicht mehr den Verlagsort.",
+      "Lösche den Ort und den Doppelpunkt vor dem Verlag: „Hogrefe.“ statt „Göttingen: Hogrefe.“",
+    ],
+    example: {
+      label: "Nur der Verlag, ohne Ort:",
+      wrong: { tag: "✗ APA 6", lines: [{ kind: "ref", text: "Kanning, U. P. (2019). *Standards der Personaldiagnostik* (2. Aufl.). ==Göttingen: Hogrefe==." }] },
+      right: { tag: "✓ APA 7", lines: [{ kind: "ref", text: "Kanning, U. P. (2019). *Standards der Personaldiagnostik* (2. Aufl.). Hogrefe." }] },
+    },
+    card: {
+      expected: "APA 7 nennt nur den Verlag, ohne Verlagsort: „Hogrefe.“ statt „Göttingen: Hogrefe.“",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Literaturangabe nennt noch den Verlagsort (APA 6)."
+          : `${count} Literaturangaben nennen noch den Verlagsort (APA 6).`,
+      foundPass: "Keine Literaturangabe nennt einen Verlagsort.",
+    },
+    findings: {
+      location: {
+        message: "Hier steht ein Verlagsort vor dem Verlag. Das ist APA-6-Stil; APA 7 nennt nur den Verlag.",
+        howToFix: "Lösche den Ort und den Doppelpunkt, sodass nur der Verlag stehen bleibt.",
+        example: (text) => text.replace(/^[^:]*:\s*/u, ""),
+      },
+    },
+  },
+  "reference-access-phrase": {
+    name: "„Zugriff am … Verfügbar unter“ (APA 6)",
+    category: "references",
+    howToFix: [
+      "APA 7 setzt die URL ohne Vorspann ans Ende der Literaturangabe.",
+      "Lösche „Zugriff am …“ samt Datum und „Verfügbar unter“.",
+      "Nur bei Seiten, die sich laufend ändern, gibst du ein Abrufdatum an: „Abgerufen am 12. Mai 2022, von https://…“.",
+    ],
+    example: {
+      label: "Die URL steht ohne Vorspann am Ende:",
+      wrong: { tag: "✗ APA 6", lines: [{ kind: "ref", text: "Statistisches Bundesamt. (2020). *Bevölkerung nach Altersgruppen.* ==Zugriff am 12.05.2022. Verfügbar unter== https://www.destatis.de/DE/Themen/bevoelkerung.html" }] },
+      right: { tag: "✓ APA 7", lines: [{ kind: "ref", text: "Statistisches Bundesamt. (2020). *Bevölkerung nach Altersgruppen.* https://www.destatis.de/DE/Themen/bevoelkerung.html" }] },
+    },
+    card: {
+      expected: "APA 7 setzt die URL ohne „Zugriff am …“ und „Verfügbar unter“ ans Ende. Ein Abrufdatum („Abgerufen am …, von“) nur bei Seiten, die sich ändern.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Literaturangabe verwendet noch „Zugriff am …“ oder „Verfügbar unter“ (APA 6)."
+          : `${count} Literaturangaben verwenden noch „Zugriff am …“ oder „Verfügbar unter“ (APA 6).`,
+      foundPass: "Keine Literaturangabe verwendet „Zugriff am …“ oder „Verfügbar unter“.",
+    },
+    findings: {
+      "access-date": {
+        message: "„Zugriff am …“ ist APA-6-Stil. APA 7 braucht meist kein Zugriffsdatum.",
+        howToFix: "Lösche das Zugriffsdatum. Nur bei Seiten, die sich laufend ändern: „Abgerufen am 12. Mai 2022, von https://…“.",
+        example: "Statistisches Bundesamt. (2020). Bevölkerung nach Altersgruppen. https://www.destatis.de/…",
+      },
+      "available-under": {
+        message: "„Verfügbar unter“ ist APA-6-Stil. In APA 7 steht die URL ohne Vorspann am Ende.",
+        howToFix: "Lösche „Verfügbar unter“ und lass nur die URL stehen.",
+        example: "Statistisches Bundesamt. (2020). Bevölkerung nach Altersgruppen. https://www.destatis.de/…",
       },
     },
   },

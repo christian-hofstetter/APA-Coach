@@ -2488,6 +2488,68 @@ function checkReferenceAbbreviationConvention(extracted, referencesHeading) {
   return finishEntryRule(id, entries, flaggedEntries, findings);
 }
 
+// The „(Jahr).“ after the authors: "(2011).", "(2020, 8. Oktober).", "(n. d.)."
+const ENTRY_YEAR_RE = /\((?:\d{4}[a-z]?(?:,[^)]*)?|n\.\s?d\.|in Druck|in press)\)\.?/u;
+
+// APA 6 publisher location at the end of an entry, before an optional DOI or
+// URL: "Göttingen: Hogrefe.", "Washington, DC: American Psychological
+// Association.", "Frankfurt am Main: Suhrkamp.", "Weinheim/Basel: Beltz.".
+const CITY = "\\p{Lu}[\\p{L}-]+(?:\\s+(?:am\\s+|an\\s+der\\s+|im\\s+)?\\p{Lu}[\\p{L}-]+){0,2}";
+const PUBLISHER_LOCATION_RE = new RegExp(
+  `(?<=\\.\\s+)${CITY}(?:\\s*[/;]\\s*${CITY})*(?:,\\s*\\p{Lu}{2})?:\\s+\\p{Lu}[^:]*?(?=\\.?\\s*(?:https?:\\/\\/\\S+\\s*)?$)`,
+  "u",
+);
+
+// APA 7 drops the publisher location („Göttingen: Hogrefe“ → „Hogrefe“). The
+// segment right after the year is the title, whose subtitle colon
+// („Standards der Personaldiagnostik: …“) is never taken for a location.
+function checkReferencePublisherLocation(extracted, referencesHeading) {
+  const id = "reference-publisher-location";
+  const entries = getReferenceEntryLines(extracted, referencesHeading);
+  const findings = [];
+  const flaggedEntries = [];
+
+  for (const entry of entries) {
+    const year = ENTRY_YEAR_RE.exec(entry.text);
+    if (!year) continue;
+    const afterYear = year.index + year[0].length;
+    const match = PUBLISHER_LOCATION_RE.exec(entry.text.slice(afterYear));
+    if (!match) continue;
+    const titleBefore = entry.text.slice(afterYear, afterYear + match.index);
+    if (!/\S/u.test(titleBefore)) continue;
+    findings.push(findingInEntry(id, "location", entry, afterYear + match.index, match[0].length));
+    flaggedEntries.push(entry);
+  }
+
+  return finishEntryRule(id, entries, flaggedEntries, findings);
+}
+
+// APA 6 (DGPs 2019) wording for online sources: „Zugriff am 12.05.2022.“ or
+// „[Zugriff am 3. März 2022]“, and „Verfügbar unter“ before the URL.
+const ACCESS_PHRASES = [
+  { kind: "access-date", re: /\[\s*Zugriff\s+am\s+[^\]\n]*\]|Zugriff\s+am\s+[\p{L}\d.\s]*?\d{4}\.?/gu },
+  { kind: "available-under", re: /(?:[Oo]nline\s+)?[Vv]erfügbar\s+unter:?/gu },
+];
+
+// APA 7 puts the URL at the end without a prefix; „Abgerufen am …, von“ stays
+// allowed for pages that change (ADR 0004, Heidelberg 2020).
+function checkReferenceAccessPhrase(extracted, referencesHeading) {
+  const id = "reference-access-phrase";
+  const entries = getReferenceEntryLines(extracted, referencesHeading);
+  const found = [];
+
+  for (const entry of entries) {
+    for (const { kind, re } of ACCESS_PHRASES) {
+      for (const match of entry.text.matchAll(re)) found.push({ entry, kind, index: match.index, length: match[0].length });
+    }
+  }
+  found.sort((a, b) => a.entry.lines[0].start - b.entry.lines[0].start || a.index - b.index);
+
+  const findings = found.map((f) => findingInEntry(id, f.kind, f.entry, f.index, f.length));
+  const flaggedEntries = entries.filter((entry) => found.some((f) => f.entry === entry));
+  return finishEntryRule(id, entries, flaggedEntries, findings);
+}
+
 // ─── Heading checks (numbered section headings) ──────────────────────────────
 
 // Minor words that may stay lowercase in Title Case (except as the first word).
@@ -2540,6 +2602,8 @@ function checkApaFormatting(extracted, { listMode } = {}) {
       checkReferenceItalics(extracted, referencesHeading),
       checkReferencePunctuation(extracted, referencesHeading),
       checkReferenceAbbreviationConvention(extracted, referencesHeading),
+      checkReferencePublisherLocation(extracted, referencesHeading),
+      checkReferenceAccessPhrase(extracted, referencesHeading),
     ] : []),
     checkUnconvertedMarkup(extracted),
   ].filter(Boolean); // some checks (e.g. Citation alphabetical order) return null when not applicable
@@ -2583,4 +2647,6 @@ module.exports = {
   checkCitationMultipleSources,
   checkCitationYearSuffixes,
   checkReferenceAbbreviationConvention,
+  checkReferencePublisherLocation,
+  checkReferenceAccessPhrase,
 };

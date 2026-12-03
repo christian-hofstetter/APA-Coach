@@ -15,7 +15,7 @@ const GERMAN_WORDS = new Set([
   "der", "die", "das", "den", "dem", "des", "und", "oder", "für", "mit", "zur", "zum",
   "bei", "über", "auf", "aus", "ein", "eine", "einer", "eines", "einem", "einen", "ist",
   "sind", "nicht", "als", "wie", "sich", "durch", "unter", "nach", "vom", "im", "zu",
-  "zwischen", "gegen", "ohne", "wird", "werden", "was", "wer", "bei", "sowie",
+  "zwischen", "gegen", "ohne", "wird", "werden", "was", "wer", "sowie",
   "zeitschrift", "psychologie", "handbuch", "lehrbuch", "einführung", "grundlagen",
   "forschung", "verlag", "klinische", "studium",
 ]);

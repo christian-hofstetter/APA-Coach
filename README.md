@@ -56,6 +56,9 @@ The report can be printed or saved as a PDF directly from the browser using the 
 | Reference title capitalization | Article and chapter titles use sentence case; flags titles where multiple mid-sentence words are capitalized |
 | Reference italics | Book and report titles are italicized; journal article titles are not; journal name and volume number are italicized |
 | Reference punctuation | Flags incorrect page-range prefixes ("pp." not used in journal references), missing volume/issue spacing, and hyphen vs. en dash in page ranges |
+| Reference abbreviation convention | Each Reference entry's language (German or English) is detected; German entries use „Hrsg.", „Aufl." and „S.", English entries may use „Eds.", „ed." and „pp."; flags English entries that mix the two conventions within the list |
+| Reference publisher location | Flags APA 6 publisher locations („Göttingen: Hogrefe"); APA 7 names only the publisher |
+| Reference access phrase | Flags APA 6 „Zugriff am …" and „Verfügbar unter" before URLs; „Abgerufen am …, von" stays allowed |
 | Reference link verification | DOIs are verified against CrossRef — flags mismatches where the DOI resolves to a different source than the reference claims; URLs cannot be verified from the browser (status codes are inaccessible via cross-origin fetch) and are noted for manual review |
 | Unconverted markup symbols | Flags markdown asterisks (`*word*`, `**word**`) left in the document from AI-generated or pasted content that should be converted to Word formatting |
 

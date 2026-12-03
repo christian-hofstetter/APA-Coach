@@ -72,3 +72,55 @@ test("a Finding in an entry wrapped over two lines is positioned on its line", (
   assert.deepEqual([finding.start, finding.end], [start, start + 5]);
   assert.equal(rule.findings.length, 1);
 });
+
+const LOCATION = "reference-publisher-location";
+
+test("APA 7 entries without a publisher location pass, titles with a subtitle colon included", () => {
+  const text = [
+    EN_CHAPTER,
+    DE_CHAPTER,
+    "Kanning, U. P. (2019). Standards der Personaldiagnostik: Personalauswahl professionell gestalten (2. Aufl.). Hogrefe.",
+    "Margraf, J. (2009). Lehrbuch der Verhaltenstherapie: Band 1. Springer. https://doi.org/10.1007/978-3-540-79541-4",
+    "Müller, A., & Schäfer, B. (2020). Schlaf und Gedächtnis: Eine Übersicht. Zeitschrift für Psychologie, 12(3), 45–67.",
+  ].join("\n");
+  const rule = ruleOf(text, LOCATION);
+  assert.equal(rule.status, "pass");
+  assert.deepEqual(rule.findings, []);
+});
+
+test("a publisher location in APA 6 style is a Finding at „Ort: Verlag“", () => {
+  const text = [
+    "Kanning, U. P. (2019). Standards der Personaldiagnostik (2. Aufl.). Göttingen: Hogrefe.",
+    "Wittchen, H.-U., & Hoyer, J. (Hrsg.). (2011). Klinische Psychologie und Psychotherapie. Berlin: Springer. https://doi.org/10.1007/978-3-642-13018-2",
+    "American Psychological Association. (2020). Publication manual of the American Psychological Association (7th ed.). Washington, DC: American Psychological Association.",
+  ].join("\n");
+  const rule = ruleOf(text, LOCATION);
+  assert.equal(rule.status, "fail");
+  assert.deepEqual(spans(text, rule), ["Göttingen: Hogrefe", "Berlin: Springer", "Washington, DC: American Psychological Association"]);
+  assert.deepEqual(rule.findings.map((f) => f.example), ["Hogrefe", "Springer", "American Psychological Association"]);
+  assert.match(rule.findings[0].message, /Verlagsort/);
+});
+
+const ACCESS = "reference-access-phrase";
+
+test("online sources in APA 7 form, with or without „Abgerufen am … von“, pass", () => {
+  const text = [
+    "Statistisches Bundesamt. (2020). Bevölkerung nach Altersgruppen. https://www.destatis.de/DE/Themen/bevoelkerung.html",
+    "Weltgesundheitsorganisation. (2021, 8. Oktober). Depression. Abgerufen am 12. Mai 2022, von https://www.who.int/news-room/fact-sheets/detail/depression",
+  ].join("\n");
+  const rule = ruleOf(text, ACCESS);
+  assert.equal(rule.status, "pass");
+  assert.deepEqual(rule.findings, []);
+});
+
+test("„Zugriff am …“ and „Verfügbar unter“ are Findings at exactly those phrases", () => {
+  const text = [
+    "Statistisches Bundesamt. (2020). Bevölkerung nach Altersgruppen. Zugriff am 12.05.2022. Verfügbar unter https://www.destatis.de/DE/Themen/bevoelkerung.html",
+    "Weltgesundheitsorganisation. (2021). Depression. Verfügbar unter: https://www.who.int/news-room/fact-sheets/detail/depression [Zugriff am 3. März 2022]",
+  ].join("\n");
+  const rule = ruleOf(text, ACCESS);
+  assert.equal(rule.status, "fail");
+  assert.deepEqual(spans(text, rule), ["Zugriff am 12.05.2022.", "Verfügbar unter", "Verfügbar unter:", "[Zugriff am 3. März 2022]"]);
+  assert.deepEqual(rule.findings.map((f) => f.kind), ["access-date", "available-under", "available-under", "access-date"]);
+  assert.match(rule.findings[0].message, /APA-6-Stil/);
+});
