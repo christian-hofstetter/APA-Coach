@@ -42,6 +42,12 @@ test("Findings in the Reference list are positioned in the whole Pasted text, on
   assert.deepEqual(findings.map((finding) => finding.example), ["Schlaf und Gedächtnis", "Zeitschrift für Psychologie"]);
 });
 
+test("a Markdown span starting with an umlaut is a Finding at exactly that span", () => {
+  const [finding] = markdownRule("Siehe *Übungsaufgaben* unten.", "body").findings;
+  assert.deepEqual([finding.start, finding.end], [6, 22]);
+  assert.equal(finding.example, "Übungsaufgaben");
+});
+
 test("a Pasted text without Markdown leftovers has no Findings for that Rule", () => {
   const rule = markdownRule("Schlaf fördert das Gedächtnis (Müller & Schäfer, 2020). 3 * 4 = 12.", "body");
   assert.equal(rule.status, "pass");
