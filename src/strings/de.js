@@ -62,6 +62,7 @@ const ui = {
   findingHowToFixLabel: "So behebst du es:",
   findingExampleLabel: "Richtig:",
   closeFinding: "Hinweis schließen",
+  findingNotesHeading: "Hinweise zu den Markierungen",
 
   summaryEyebrow: "Zusammenfassung",
   summaryReady: "Alle geprüften Regeln erfüllt",
