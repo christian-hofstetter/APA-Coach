@@ -352,9 +352,9 @@ const QUOTE_CHARS = "„“”\"‚‘’«»";
 const LEADING_QUOTE_RE = new RegExp(`^[${QUOTE_CHARS}]`, "u");
 const SURROUNDING_QUOTES_RE = new RegExp(`^[${QUOTE_CHARS}]+|[${QUOTE_CHARS},]+$`, "gu");
 
-// "Müller & Schäfer (2020)", "Özdemir et al. (2019, S. 4)", "von Goethe (1810)",
-// "Schäfer (in Druck)". Captures the first surname (without a particle: „von" is
-// also a German preposition), the date and what else is in the parentheses.
+// "Müller & Schäfer (2020)", "Özdemir et al. (2019, S. 4)", "Goethe (1810)",
+// "Schäfer (in Druck)". Captures the first surname (without a particle, which
+// narrativeStart() decides on), the date and what else is in the parentheses.
 const NARRATIVE_CITATION_RE = new RegExp(
   `${WORD_START}(${SURNAME})(?:\\s+${AUTHOR_AND}\\s+${PARTICLE_SURNAME})*(?:\\s+et\\s+al\\.?)?\\s+\\((\\d{4}[a-z]?|${NO_DATE}|${IN_PRESS})((?:,[^()]*)?)\\)`,
   "gu",
@@ -371,13 +371,55 @@ function citationNames(authors) {
   return [...new Set([first, whole].filter(Boolean))];
 }
 
+// A particle right before a narrative citation's surname: "von" in "Laut von
+// Goethe (1810)".
+const PARTICLE_BEFORE_RE = new RegExp(`${WORD_START}(${PARTICLE})\\s+$`, "u");
+// Particles that are also German words: „von" (preposition), „da", „du".
+const AMBIGUOUS_PARTICLE_RE = /^(?:von(?:\s+der)?|da|du)$/u;
+// Where a name starts and „von" cannot be a preposition: at the start of a
+// sentence or clause, or after „laut", „nach", „wie", „dass" and the like.
+const NAME_INTRO_RE = new RegExp(`(?:^|[.,;:!?(]|${WORD_START}(?:laut|nach|bei|wie|dass|und|oder|auch|als|so))\\s*$`, "iu");
+
+// Where a narrative citation whose surname starts at `index` really starts:
+// at a particle before it when that particle belongs to the name. „von" is
+// often a preposition („eine Studie von Müller (2020)"), so it counts only when
+// the Reference list has the name with it, or the word before it could not
+// take a preposition („Laut von Goethe (1810)"). Other particles always count.
+function narrativeStart(text, index, surname, particleNames) {
+  const before = text.slice(0, index);
+  const particle = before.match(PARTICLE_BEFORE_RE);
+  if (!particle) return index;
+  const belongs =
+    !AMBIGUOUS_PARTICLE_RE.test(particle[1]) ||
+    particleNames.has(normalizeName(`${particle[1]} ${surname}`)) ||
+    NAME_INTRO_RE.test(before.slice(0, particle.index));
+  return belongs ? particle.index : index;
+}
+
+// The Reference list's surnames with a particle („von Goethe"), normalized.
+function referenceParticleNames(extracted, referencesHeading) {
+  if (!referencesHeading) return new Set();
+  return new Set(
+    keyedReferenceEntries(extracted, referencesHeading)
+      .map(({ key }) => key.lastName)
+      .filter((name) => STARTS_WITH_PARTICLE_RE.test(name))
+      .map(normalizeName),
+  );
+}
+
+// The in-text citations of the Body text.
+function bodyCitations(extracted, referencesHeading) {
+  return findCitations(getBodyParagraphs(extracted, referencesHeading), referenceParticleNames(extracted, referencesHeading));
+}
+
 // Every in-text citation of the lines, one per source:
 //   { paragraph, index, length, authorsIndex, authors, names, year, quoted, parenthetical }
 // index/length locate the source in paragraph.text (the whole „Name (Jahr)" of
 // a narrative citation); authorsIndex/authors its author or title part.
 // Personal communications are never citations of a Reference entry; in a
 // secondary citation only the source after „zitiert nach" is.
-function findCitations(paragraphs) {
+// particleNames: the Reference list's surnames with a particle (see narrativeStart).
+function findCitations(paragraphs, particleNames = new Set()) {
   const citations = [];
   for (const p of paragraphs) {
     for (const paren of parentheticalCitations(p)) {
@@ -406,9 +448,11 @@ function findCitations(paragraphs) {
     }
     for (const m of p.text.matchAll(NARRATIVE_CITATION_RE)) {
       if (SECONDARY_CITATION_RE.test(m[3])) continue;
+      const index = narrativeStart(p.text, m.index, m[1], particleNames);
+      const authors = p.text.slice(index, m.index + m[1].length);
       citations.push({
-        paragraph: p, index: m.index, length: m[0].length, authorsIndex: m.index, authors: m[1],
-        names: [m[1]], year: normalizeYear(m[2]), quoted: false, parenthetical: false,
+        paragraph: p, index, length: m.index + m[0].length - index, authorsIndex: index, authors,
+        names: [authors], year: normalizeYear(m[2]), quoted: false, parenthetical: false,
       });
     }
   }
@@ -677,7 +721,7 @@ function checkInlineCitations(extracted, referencesHeading) {
   const id = "in-text-citations";
   const expected = "Each source used in the paper should have an in-text citation.";
 
-  const citationKeys = findCitations(getBodyParagraphs(extracted, referencesHeading));
+  const citationKeys = bodyCitations(extracted, referencesHeading);
 
   if (citationKeys.length > 0) {
     return {
@@ -912,6 +956,8 @@ const AMPERSAND_WITHOUT_COMMA_RE = /(?<!\p{L})\p{Lu}\.\s*&/gu;
 const ET_AL_RE = new RegExp(`${WORD_START}et\\.?\\s*al\\.?`, "gu");
 const NAME_SUFFIX_RE = /(?<!\p{L})(?:Jr|Sr|II|III|IV)(?!\p{L})\.?/gu;
 const MISSING_INITIAL_SPACE_RE = /\p{Lu}\.(?:\p{Lu}\.?)+/u;
+// The editor mark after the editors of an edited book: „(Hrsg.)“, "(Ed.)", "(Eds.)".
+const EDITOR_MARK_RE = /\((?:Hrsg|Eds?)\.\)/gu;
 
 // The first problem in one author ("Müller, J." is right), as [kind, index,
 // length] relative to the author token, or null.
@@ -960,7 +1006,9 @@ function checkReferenceAuthors(extracted, referencesHeading) {
   for (const entry of entries) {
     const parsed = parseReferenceEntry(entry);
     if (!parsed.authorsRaw) { unknowns.push(entry); continue; }
-    const authors = parsed.authorsRaw;
+    // „(Hrsg.)“ or "(Eds.)" after the editors is not part of a name; blanked
+    // out (not removed) so offsets into the authors stay valid.
+    const authors = parsed.authorsRaw.replace(EDITOR_MARK_RE, (m) => " ".repeat(m.length));
     // parseReferenceEntry trims the entry, so the authors start after its indent.
     const authorsStart = entry.text.length - entry.text.trimStart().length;
     const entryFindings = [];
@@ -1685,7 +1733,7 @@ function checkUncitedReferences(extracted, referencesHeading) {
   if (keyed.length === 0) return matchingReviewResult(id, ruleText(id).card.foundUnknown);
 
   const body = getBodyParagraphs(extracted, referencesHeading);
-  const citations = findCitations(body);
+  const citations = bodyCitations(extracted, referencesHeading);
   const bodyText = body.map((p) => p.text).join(" ");
   const communications = findPersonalCommunications(extracted, referencesHeading);
   const findings = [];
@@ -1710,7 +1758,7 @@ function checkUncitedReferences(extracted, referencesHeading) {
 function checkUnmatchedCitations(extracted, referencesHeading) {
   const id = "unmatched-citations";
   const { card } = ruleText(id);
-  const citations = findCitations(getBodyParagraphs(extracted, referencesHeading));
+  const citations = bodyCitations(extracted, referencesHeading);
   const keys = keyedReferenceEntries(extracted, referencesHeading).map(({ key }) => key);
   if (citations.length === 0) return matchingReviewResult(id, card.foundNone);
   if (keys.length === 0) return matchingReviewResult(id, card.foundUnknown);
@@ -1739,8 +1787,10 @@ const GROUP_AUTHOR_RE = /ministeri|bundes|institut|associat|organi[sz]a|gesellsc
 function isUntitledPartOfLargerWork(text) {
   const date = text.match(REFERENCE_DATE_PAREN_RE);
   if (!date) return false;
-  const before = text.slice(0, date.index).trim().replace(/\.$/, "");
-  if (/,\s*\p{Lu}\./u.test(before) || /\((?:Hrsg|Eds?)\.\)/u.test(before)) return false; // personal authors
+  // Initials are tested before the final period is dropped: "Huber, K." ends in one.
+  const authorPart = text.slice(0, date.index).trim();
+  if (/,\s*\p{Lu}\./u.test(authorPart) || /\((?:Hrsg|Eds?)\.\)/u.test(authorPart)) return false; // personal authors
+  const before = authorPart.replace(/\.$/, "");
   if (before.split(/\s+/).length < 2 || GROUP_AUTHOR_RE.test(before)) return false; // group author
   const after = text.slice(date.index + date[0].length).replace(/^[.\s]+/, "");
   if (/^In\s/u.test(after)) return true; // chapter: „In A. Weber (Hrsg.), …"
@@ -1764,7 +1814,7 @@ function checkCitationTitleFormat(extracted, referencesHeading) {
 
   const findings = [];
   let applicable = 0;
-  for (const citation of findCitations(getBodyParagraphs(extracted, referencesHeading))) {
+  for (const citation of bodyCitations(extracted, referencesHeading)) {
     if (!citation.parenthetical) continue;
     const match = keyed.find(({ key }) => citationMatchesKey(citation, key));
     if (!match) continue;
@@ -2152,7 +2202,7 @@ function resolveReferenceList(paragraphs, listMode) {
 function checkApaFormatting(extracted, { listMode } = {}) {
   const { hasReferenceListHeading, listModeApplies, referencesHeading } = resolveReferenceList(extracted.paragraphs, listMode);
 
-  const hasCitations = findCitations(getBodyParagraphs(extracted, referencesHeading)).length > 0;
+  const hasCitations = bodyCitations(extracted, referencesHeading).length > 0;
 
   const checks = [
     listModeApplies ? null : checkReferencesPage(extracted, referencesHeading),

@@ -149,6 +149,14 @@ test("an unquoted title of an article with no author is one Finding on the title
   assert.equal(finding.example, "„Schlafmangel bei Studierenden“");
 });
 
+test("an author with a single initial („Huber, K.“) is a personal author, not a missing one", () => {
+  const huber = "Huber, K. (2021). Schlaftipps. https://www.schlaf.de/tipps";
+  const text = pasted("Das hilft (Huber, 2021).", [huber]);
+  const result = check(text).rules.find((r) => r.id === "citation-title-format");
+  assert.ok(!result || result.findings.length === 0, JSON.stringify(result?.findings.map((f) => f.text)));
+  noFindings(text, "unmatched-citations");
+});
+
 test("book titles and group authors are never flagged: italics cannot be seen in plain text", () => {
   const text = pasted(
     "Das ist bekannt (Handbuch der Schlafforschung, 2018; Bundesministerium für Bildung und Forschung, 2020).",

@@ -78,6 +78,13 @@ test("„und“ or „and“ before the last author is a Finding on that word", 
   onlyFinding(referenceList([english]), "reference-authors", "and");
 });
 
+test("„(Hrsg.)“ after the editors is not taken for a written-out first name", () => {
+  const edited = "Wittchen, H.-U., & Hoyer, J. (Hrsg.). (2011). Klinische Psychologie und Psychotherapie (2. Aufl.). Springer.";
+  noFindings(referenceList([edited]), "reference-authors");
+  noFindings(referenceList([edited.replace("(Hrsg.)", "(Eds.)")]), "reference-authors");
+  onlyFinding(referenceList([edited.replace("Hoyer, J.", "Hoyer, Jürgen")]), "reference-authors", "Jürgen");
+});
+
 test("„und“ inside a group author's name is not a Finding", () => {
   noFindings(referenceList(["Bundesministerium für Bildung und Forschung. (2020). Bildung in Deutschland. https://www.bmbf.de/bildung/bericht.html"]), "reference-authors");
 });

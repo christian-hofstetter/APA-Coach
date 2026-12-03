@@ -27,7 +27,7 @@ const GERMAN_REFERENCES = [
 const NARRATIVE_CITATIONS = [
   ["Wie Müller & Schäfer (2020) zeigen.", "Müller & Schäfer (2020)"],
   ["Özdemir (2019) zeigt das.", "Özdemir (2019)"],
-  ["Laut von Goethe (1810) ist das so.", "Goethe (1810)"],
+  ["Laut von Goethe (1810) ist das so.", "von Goethe (1810)"],
 ];
 
 test("narrative citations of umlaut and particle names are recognised as citations", () => {
@@ -36,6 +36,16 @@ test("narrative citations of umlaut and particle names are recognised as citatio
     assert.equal(unmatched.status, "fail", body);
     assert.deepEqual(unmatched.findings.map((finding) => finding.text), [name], body);
   }
+});
+
+test("„von“ used as a preposition before a name is not part of the narrative citation", () => {
+  const unmatched = ruleResult(pasted("Eine Studie von Müller (2021) zeigt das.", [UNRELATED_REFERENCE]), "unmatched-citations");
+  assert.deepEqual(unmatched.findings.map((finding) => finding.text), ["Müller (2021)"]);
+});
+
+test("a particle the Reference list confirms is part of the narrative citation even after a noun", () => {
+  const unmatched = ruleResult(pasted("Die Farbenlehre von Goethe (1811) gilt als überholt.", GERMAN_REFERENCES), "unmatched-citations");
+  assert.deepEqual(unmatched.findings.map((finding) => finding.text), ["von Goethe (1811)"]);
 });
 
 test("narrative citations of umlaut and particle names match their Reference entries", () => {
