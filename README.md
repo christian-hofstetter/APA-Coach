@@ -32,15 +32,7 @@ The report can be printed or saved as a PDF directly from the browser using the 
 
 | Check | What it verifies |
 |---|---|
-| Page numbering | Plain page number in the upper-right header on every page, starting at 1 on the title page; no "Page" or "Pg" label |
-| Title page | Detects a standard APA title page at the start of the document |
-| Heading numbering | Flags section numbers (1, 3.1, 3.1.1, …) on headings — APA headings are not numbered |
-| Heading capitalization | Headings use Title Case, not sentence case |
-| Heading bold | Level 1–3 headings are bold |
-| Heading level alignment | Level 1 headings are centered; lower levels are flush left |
 | References page | Detects a References page near the end of the document |
-| References start on new page | References section begins on a new page (hard page break before the heading) |
-| References numbered | Flags automatic list numbering or bullets on reference entries — APA uses plain hanging indents |
 | In-text citations | At least one (Author, Year) citation found in the body |
 | Personal communication | Flags personal communication citations and confirms they are not listed in References |
 | Secondary citations | Flags "as cited in" usage; APA discourages secondary citations |
@@ -51,8 +43,7 @@ The report can be printed or saved as a PDF directly from the browser using the 
 | Citation page format | Uses "p." for a single page and "pp." for a page range — not "pg." or "pgs." |
 | Citation multiple sources | Multiple sources in one parenthetical are separated by semicolons: (Smith, 2020; Jones, 2021) |
 | Citation year suffix | When two works by the same author share a year, both citation and reference entry carry the same letter suffix (2020a, 2020b) |
-| References heading alignment | "References" heading is centered |
-| Reference hanging indent | Hanging indents on reference entries; flags broken or bare-URL entries |
+| Reference completeness | Flags broken reference entries split across paragraphs and bare-URL entries |
 | Uncited references | Every reference entry has a matching in-text citation |
 | Unmatched citations | Every in-text citation has a matching reference entry |
 | Reference DOI/URL | Each reference includes a visible DOI or URL |
@@ -67,15 +58,6 @@ The report can be printed or saved as a PDF directly from the browser using the 
 | Reference punctuation | Flags incorrect page-range prefixes ("pp." not used in journal references), missing volume/issue spacing, and hyphen vs. en dash in page ranges |
 | Reference link verification | DOIs are verified against CrossRef — flags mismatches where the DOI resolves to a different source than the reference claims; URLs cannot be verified from the browser (status codes are inaccessible via cross-origin fetch) and are noted for manual review |
 | Unconverted markup symbols | Flags markdown asterisks (`*word*`, `**word**`) left in the document from AI-generated or pasted content that should be converted to Word formatting |
-| Margins | 1-inch margins on all four sides |
-| Body line spacing | Double spacing throughout body paragraphs |
-| Heading line spacing | Double spacing on heading paragraphs |
-| References line spacing | Double spacing on reference entries |
-| Body paragraph spacing | 0 pt before and after body paragraphs |
-| Heading paragraph spacing | 0 pt before and after headings |
-| Body first-line indents | 0.5-inch first-line indent on body paragraphs |
-| Body alignment | Left alignment on body text |
-| Font | 12pt Times New Roman throughout; flags mixed sizes or families |
 
 ---
 
@@ -101,10 +83,9 @@ Files are processed locally in your browser using the [File API](https://develop
 
 ## Running locally
 
-> **Students:** You don't need to install anything. Just open [APA Coach](https://patrickfrankaiu.github.io/APA-Coach/) in your browser and upload your paper. This section is for developers who want to run or modify the source code.
-
 ```bash
 npm install
+npm test
 npm run dev
 ```
 

@@ -206,26 +206,6 @@ input {
   margin-bottom: 10px;
 }
 
-.install-section {
-  margin-top: 24px;
-}
-
-.install-button {
-  margin-top: 16px;
-  padding: 8px 18px;
-  background: #2563eb;
-  color: #fff;
-  border: none;
-  border-radius: 6px;
-  font-size: 0.95rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.install-button:hover {
-  background: #1d4ed8;
-}
-
 .eyebrow {
   margin: 0 0 8px;
   color: #93c5fd;
@@ -837,36 +817,6 @@ h1 {
   text-decoration: underline wavy #f87171;
 }
 
-.font-example--wrong-heading {
-  font-family: Arial, sans-serif;
-  font-size: 15px;
-  font-weight: bold;
-  color: #fca5a5;
-  text-decoration: underline wavy #f87171;
-  margin-bottom: 4px;
-  text-indent: 0;
-}
-
-.font-example--wrong-body {
-  font-family: Arial, sans-serif;
-  font-size: 13px;
-  text-indent: 0;
-}
-
-.font-example--right-heading {
-  font-family: "Times New Roman", Times, serif;
-  font-size: 12px;
-  font-weight: bold;
-  margin-bottom: 4px;
-  text-indent: 0;
-}
-
-.font-example--right-body {
-  font-family: "Times New Roman", Times, serif;
-  font-size: 12px;
-  text-indent: 0;
-}
-
 .citation-divider {
   height: 1px;
   background: #374151;
@@ -891,511 +841,6 @@ h1 {
   font-style: italic;
   color: #6b7280;
   font-size: 0.82rem;
-}
-
-.title-page-example {
-  margin-bottom: 12px;
-}
-
-.title-page-example-label {
-  margin: 0 0 6px;
-  color: #d1d5db;
-  font-size: 0.9rem;
-}
-
-.title-page-demo {
-  background: #111827;
-  border: 1px solid #374151;
-  border-radius: 6px;
-  padding: 28px 20px;
-  font-family: "Times New Roman", Times, serif;
-  font-size: 0.95rem;
-  color: #e5e7eb;
-  text-align: center;
-  max-width: 340px;
-}
-
-.title-page-title {
-  margin: 0;
-  font-weight: bold;
-  line-height: 1.4;
-}
-
-.title-page-spacer {
-  height: 28px;
-}
-
-.title-page-meta {
-  margin: 0;
-  line-height: 1.8;
-}
-
-.margins-example {
-  margin-bottom: 12px;
-}
-
-.margins-example-label {
-  margin: 0 0 6px;
-  color: #d1d5db;
-  font-size: 0.9rem;
-}
-
-.margins-demo {
-  display: flex;
-  gap: 16px;
-  align-items: flex-start;
-}
-
-.margins-col {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-
-.margins-tag {
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  align-self: flex-start;
-}
-
-.margins-tag--wrong {
-  color: #f87171;
-}
-
-.margins-tag--right {
-  color: #6ee7b7;
-}
-
-.margins-page {
-  width: 90px;
-  height: 116px;
-  background: #1e293b;
-  border: 1px solid #4b5563;
-  border-radius: 3px;
-  display: flex;
-  align-items: stretch;
-}
-
-.margins-content {
-  background: #111827;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  gap: 5px;
-  flex: 1;
-}
-
-.margins-content--tight {
-  margin: 4px;
-  padding: 5px 4px;
-}
-
-.margins-content--wide {
-  margin: 24px;
-  padding: 5px 4px;
-}
-
-.margins-content--correct {
-  margin: 14px;
-  padding: 5px 4px;
-}
-
-.margins-line {
-  height: 5px;
-  background: #374151;
-  border-radius: 2px;
-}
-
-.margins-line--short {
-  width: 55%;
-}
-
-.margins-caption {
-  font-size: 0.75rem;
-  color: #9ca3af;
-}
-
-.para-spacing-example {
-  margin-bottom: 12px;
-}
-
-.para-spacing-example-label {
-  margin: 0 0 6px;
-  color: #d1d5db;
-  font-size: 0.9rem;
-}
-
-.para-spacing-demo {
-  display: flex;
-  gap: 12px;
-}
-
-.para-spacing-col {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex: 1;
-  max-width: 220px;
-}
-
-.para-spacing-tag {
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.para-spacing-tag--wrong {
-  color: #f87171;
-}
-
-.para-spacing-tag--right {
-  color: #6ee7b7;
-}
-
-.para-spacing-page {
-  background: #111827;
-  border: 1px solid #374151;
-  border-radius: 6px;
-  padding: 10px 12px;
-  font-family: "Times New Roman", Times, serif;
-  font-size: 0.85rem;
-  color: #e5e7eb;
-}
-
-.para-spacing-para {
-  margin: 0;
-  line-height: 2;
-  text-indent: 1.5em;
-}
-
-.para-spacing-para--extra {
-  margin-bottom: 10px;
-}
-
-.para-spacing-para--none {
-  margin-bottom: 0;
-}
-
-.page-numbering-example {
-  margin-bottom: 12px;
-}
-
-.page-numbering-example-label {
-  margin: 0 0 6px;
-  color: #d1d5db;
-  font-size: 0.9rem;
-}
-
-.page-numbering-demo {
-  display: flex;
-  gap: 12px;
-}
-
-.page-numbering-col {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex: 1;
-  max-width: 160px;
-}
-
-.page-numbering-tag {
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.page-numbering-tag--wrong {
-  color: #f87171;
-}
-
-.page-numbering-tag--right {
-  color: #6ee7b7;
-}
-
-.page-numbering-page {
-  background: #111827;
-  border: 1px solid #374151;
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.page-numbering-header {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  padding: 5px 10px;
-  border-bottom: 1px solid #374151;
-  min-height: 22px;
-}
-
-.page-numbering-number {
-  font-family: "Times New Roman", Times, serif;
-  font-size: 0.8rem;
-  color: #e5e7eb;
-}
-
-.page-numbering-body {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 10px 10px 12px;
-}
-
-.page-numbering-line {
-  height: 6px;
-  background: #374151;
-  border-radius: 2px;
-}
-
-.page-numbering-line--short {
-  width: 55%;
-}
-
-.line-spacing-example {
-  margin-bottom: 12px;
-}
-
-.line-spacing-example-label {
-  margin: 0 0 6px;
-  color: #d1d5db;
-  font-size: 0.9rem;
-}
-
-.line-spacing-demo {
-  display: flex;
-  gap: 12px;
-}
-
-.line-spacing-col {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex: 1;
-  max-width: 220px;
-}
-
-.line-spacing-tag {
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.line-spacing-tag--wrong {
-  color: #f87171;
-}
-
-.line-spacing-tag--right {
-  color: #6ee7b7;
-}
-
-.line-spacing-page {
-  background: #111827;
-  border: 1px solid #374151;
-  border-radius: 6px;
-  padding: 10px 12px;
-  font-family: "Times New Roman", Times, serif;
-  font-size: 0.85rem;
-  color: #e5e7eb;
-}
-
-.line-spacing-entry {
-  margin: 0;
-  padding-left: 1.5em;
-  text-indent: -1.5em;
-}
-
-.line-spacing-entry--single {
-  line-height: 1.2;
-}
-
-.line-spacing-entry--single + .line-spacing-entry--single {
-  margin-top: 4px;
-}
-
-.line-spacing-entry--double {
-  line-height: 2;
-}
-
-.line-spacing-body-para {
-  margin: 0;
-  text-indent: 1.5em;
-}
-
-.line-spacing-heading-para {
-  margin: 0;
-  font-weight: bold;
-}
-
-.first-line-indent-example {
-  margin-bottom: 12px;
-}
-
-.first-line-indent-example-label {
-  margin: 0 0 6px;
-  color: #d1d5db;
-  font-size: 0.9rem;
-}
-
-.first-line-indent-demo {
-  display: flex;
-  gap: 12px;
-}
-
-.first-line-indent-col {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex: 1;
-  max-width: 220px;
-}
-
-.first-line-indent-tag {
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.first-line-indent-tag--wrong {
-  color: #f87171;
-}
-
-.first-line-indent-tag--right {
-  color: #6ee7b7;
-}
-
-.first-line-indent-page {
-  background: #111827;
-  border: 1px solid #374151;
-  border-radius: 6px;
-  padding: 10px 12px;
-  font-family: "Times New Roman", Times, serif;
-  font-size: 0.85rem;
-  color: #e5e7eb;
-  line-height: 1.5;
-}
-
-.first-line-indent-para {
-  margin: 0 0 6px;
-}
-
-.first-line-indent-para:last-child {
-  margin-bottom: 0;
-}
-
-.first-line-indent-para--none {
-  text-indent: 0;
-}
-
-.first-line-indent-para--indented {
-  text-indent: 1.5em;
-}
-
-.hanging-indent-example {
-  margin-bottom: 12px;
-}
-
-.hanging-indent-example-label {
-  margin: 0 0 6px;
-  color: #d1d5db;
-  font-size: 0.9rem;
-}
-
-.hanging-indent-demo {
-  background: #111827;
-  border: 1px solid #374151;
-  border-radius: 6px;
-  padding: 12px 16px;
-  font-family: "Times New Roman", Times, serif;
-  font-size: 0.95rem;
-  color: #e5e7eb;
-  max-width: 480px;
-}
-
-.hanging-indent-entry {
-  margin: 0;
-  padding-left: 2em;
-  text-indent: -2em;
-  line-height: 2.0;
-}
-
-.heading-alignment-example {
-  margin-bottom: 12px;
-}
-
-.heading-alignment-example-label {
-  margin: 0 0 6px;
-  color: #d1d5db;
-  font-size: 0.9rem;
-}
-
-.heading-alignment-demo {
-  display: flex;
-  gap: 12px;
-}
-
-.heading-alignment-col {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex: 1;
-  max-width: 200px;
-}
-
-.heading-alignment-tag {
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.heading-alignment-tag--wrong {
-  color: #f87171;
-}
-
-.heading-alignment-tag--right {
-  color: #6ee7b7;
-}
-
-.heading-alignment-page {
-  background: #111827;
-  border: 1px solid #374151;
-  border-radius: 6px;
-  padding: 10px 12px;
-  font-family: "Times New Roman", Times, serif;
-  font-size: 0.9rem;
-  color: #e5e7eb;
-}
-
-.heading-alignment-heading {
-  margin: 0 0 8px;
-  font-weight: bold;
-}
-
-.heading-alignment-heading--left {
-  text-align: left;
-}
-
-.heading-alignment-heading--center {
-  text-align: center;
-}
-
-.heading-alignment-lines {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.heading-alignment-lines span {
-  display: block;
-  height: 6px;
-  background: #374151;
-  border-radius: 3px;
-}
-
-.heading-alignment-line--short {
-  width: 55%;
 }
 
 .back-to-top {
@@ -1592,9 +1037,9 @@ h1 {
     display: none;
   }
 
-  .summary-cell--fail  { border-left-color: #d16d6d; }
+  .summary-cell--fail { border-left-color: #d16d6d; }
   .summary-cell--review { border-left-color: #d1a14a; }
-  .summary-cell--pass  { border-left-color: #6bbf8f; }
+  .summary-cell--pass { border-left-color: #6bbf8f; }
 
   .check-card {
     background: white;
@@ -1604,20 +1049,20 @@ h1 {
     break-inside: avoid;
   }
 
-  .check-card.fail  { border-left-color: #d16d6d; }
-  .check-card.warn  { border-left-color: #d1864a; }
+  .check-card.fail { border-left-color: #d16d6d; }
+  .check-card.warn { border-left-color: #d1864a; }
   .check-card.review { border-left-color: #d1a14a; }
-  .check-card.pass  { border-left-color: #6bbf8f; }
+  .check-card.pass { border-left-color: #6bbf8f; }
 
   .status-badge {
     background: #eee;
     color: #333;
   }
 
-  .check-card.fail .status-badge    { background: #fde8e8; color: #b00; }
-  .check-card.warn .status-badge    { background: #fef0e6; color: #8a3800; }
-  .check-card.review .status-badge  { background: #fef7e6; color: #6b4500; }
-  .check-card.pass .status-badge    { background: #e8f7ef; color: #155d37; }
+  .check-card.fail .status-badge { background: #fde8e8; color: #b00; }
+  .check-card.warn .status-badge { background: #fef0e6; color: #8a3800; }
+  .check-card.review .status-badge { background: #fef7e6; color: #6b4500; }
+  .check-card.pass .status-badge { background: #e8f7ef; color: #155d37; }
   .check-card.skipped .status-badge { background: #e8eaec; color: #555; }
 
   .check-header h3,
@@ -1660,43 +1105,10 @@ h1 {
 
   /* --- visual demo light-theme overrides --- */
 
-  .title-page-demo,
-  .para-spacing-page,
-  .page-numbering-page,
-  .line-spacing-page,
-  .first-line-indent-page,
-  .heading-alignment-page,
-  .citation-example-page,
-  .hanging-indent-demo {
+  .citation-example-page {
     background: white !important;
     border-color: #bbb !important;
     color: black !important;
-  }
-
-  .margins-page {
-    background: #e8e8e8 !important;
-    border-color: #bbb !important;
-  }
-
-  .margins-content {
-    background: white !important;
-  }
-
-  .margins-line,
-  .page-numbering-line {
-    background: #bbb !important;
-  }
-
-  .page-numbering-header {
-    border-bottom-color: #bbb !important;
-  }
-
-  .page-numbering-number {
-    color: black !important;
-  }
-
-  .heading-alignment-lines span {
-    background: #bbb !important;
   }
 
   .citation-inline {
@@ -1704,8 +1116,7 @@ h1 {
   }
 
   .citation-inline--highlighted,
-  .citation-body-text--highlighted,
-  .font-example--wrong-heading {
+  .citation-body-text--highlighted {
     color: #b00 !important;
     text-decoration-color: #b00 !important;
   }
@@ -1713,9 +1124,7 @@ h1 {
   [class*="-tag--wrong"] { color: #b00 !important; }
   [class*="-tag--right"] { color: #166534 !important; }
 
-  [class*="-example-label"],
-  .hanging-indent-example-label,
-  .margins-caption {
+  [class*="-example-label"] {
     color: #555 !important;
   }
 }

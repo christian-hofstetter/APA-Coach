@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useId, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import apaCoachLogoUrl from "../../apa-coach-logo.svg";
 import packageInfo from "../../package.json";
@@ -17,32 +17,6 @@ const APP_INFO = {
   ],
 };
 
-function useInstallPrompt() {
-  const [prompt, setPrompt] = useState(null);
-
-  useEffect(() => {
-    function handler(e) {
-      e.preventDefault();
-      setPrompt(e);
-    }
-    window.addEventListener("beforeinstallprompt", handler);
-    return () => window.removeEventListener("beforeinstallprompt", handler);
-  }, []);
-
-  function triggerInstall() {
-    if (!prompt) return;
-    prompt.prompt();
-    prompt.userChoice.then((choice) => {
-      if (choice.outcome === "accepted") {
-        window.goatcounter?.count({ path: "pwa-installed", title: "PWA Installed", event: true });
-      }
-      setPrompt(null);
-    });
-  }
-
-  return { canInstall: !!prompt, triggerInstall };
-}
-
 const STATUS_ORDER = {
   fail: 0,
   warn: 1,
@@ -53,30 +27,11 @@ const STATUS_ORDER = {
 
 const CHECK_CATEGORY = {
   // Paper formatting
-  "Page numbering": "Paper formatting",
-  "Title page": "Paper formatting",
-  "Heading numbering": "Paper formatting",
-  "Heading capitalization": "Paper formatting",
-  "Heading bold": "Paper formatting",
-  "Heading level alignment": "Paper formatting",
-  "Margins": "Paper formatting",
-  "Body line spacing": "Paper formatting",
-  "Heading line spacing": "Paper formatting",
-  "Body paragraph spacing": "Paper formatting",
-  "Heading paragraph spacing": "Paper formatting",
-  "Body first-line indents": "Paper formatting",
-  "Body alignment": "Paper formatting",
-  "Font": "Paper formatting",
   "Unconverted markup symbols": "Paper formatting",
   // References
   "References page": "References",
   "References alphabetical order": "References",
-  "References start on new page": "References",
-  "References numbered": "References",
-  "References heading alignment": "References",
-  "References line spacing": "References",
   "Reference completeness": "References",
-  "Reference hanging indent": "References",
   "Reference DOI/URL": "References",
   "Reference short link": "References",
   "Unapproved source": "References",
@@ -292,234 +247,6 @@ function CheckCard({ check, issueNumber }) {
       ) : null}
       {hasFixes ? (
         <div className="fixes">
-          {check.rule === "Page numbering" ? (
-            <div className="page-numbering-example">
-              <p className="page-numbering-example-label">Page number must appear in the upper right corner of every page:</p>
-              <div className="page-numbering-demo">
-                <div className="page-numbering-col">
-                  <span className="page-numbering-tag page-numbering-tag--wrong">✗ Missing</span>
-                  <div className="page-numbering-page">
-                    <div className="page-numbering-header page-numbering-header--empty" />
-                    <div className="page-numbering-body">
-                      <div className="page-numbering-line" />
-                      <div className="page-numbering-line" />
-                      <div className="page-numbering-line page-numbering-line--short" />
-                    </div>
-                  </div>
-                </div>
-                <div className="page-numbering-col">
-                  <span className="page-numbering-tag page-numbering-tag--right">✓ Correct</span>
-                  <div className="page-numbering-page">
-                    <div className="page-numbering-header">
-                      <span className="page-numbering-number">1</span>
-                    </div>
-                    <div className="page-numbering-body">
-                      <div className="page-numbering-line" />
-                      <div className="page-numbering-line" />
-                      <div className="page-numbering-line page-numbering-line--short" />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
-          {check.rule === "Title page" ? (
-            <div className="title-page-example">
-              <p className="title-page-example-label">Example APA title page layout:</p>
-              <div className="title-page-demo">
-                <p className="title-page-title">The Full Title of Your Paper</p>
-                <div className="title-page-spacer" />
-                <p className="title-page-meta">Author Name</p>
-                <p className="title-page-meta">Department, University Name</p>
-                <p className="title-page-meta">Course Number: Course Name</p>
-                <p className="title-page-meta">Instructor Name</p>
-                <p className="title-page-meta">Month Day, Year</p>
-              </div>
-            </div>
-          ) : null}
-          {check.rule === "Margins" ? (
-            <div className="margins-example">
-              <p className="margins-example-label">All four margins must be 1 inch:</p>
-              <div className="margins-demo">
-                <div className="margins-col">
-                  <span className="margins-tag margins-tag--wrong">✗ Wrong</span>
-                  <div className="margins-page">
-                    <div className="margins-content margins-content--tight">
-                      <div className="margins-line" /><div className="margins-line" /><div className="margins-line margins-line--short" />
-                    </div>
-                  </div>
-                  <span className="margins-caption">Too narrow</span>
-                </div>
-                <div className="margins-col">
-                  <span className="margins-tag margins-tag--wrong">✗ Wrong</span>
-                  <div className="margins-page">
-                    <div className="margins-content margins-content--wide">
-                      <div className="margins-line" /><div className="margins-line" /><div className="margins-line margins-line--short" />
-                    </div>
-                  </div>
-                  <span className="margins-caption">Too wide</span>
-                </div>
-                <div className="margins-col">
-                  <span className="margins-tag margins-tag--right">✓ Correct</span>
-                  <div className="margins-page">
-                    <div className="margins-content margins-content--correct">
-                      <div className="margins-line" /><div className="margins-line" /><div className="margins-line margins-line--short" />
-                    </div>
-                  </div>
-                  <span className="margins-caption">1 inch on all sides</span>
-                </div>
-              </div>
-            </div>
-          ) : null}
-          {check.rule === "Heading paragraph spacing" ? (
-            <div className="para-spacing-example">
-              <p className="para-spacing-example-label">Headings must have 0 pt spacing before and after:</p>
-              <div className="para-spacing-demo">
-                <div className="para-spacing-col">
-                  <span className="para-spacing-tag para-spacing-tag--wrong">✗ Extra spacing</span>
-                  <div className="para-spacing-page">
-                    <p className="line-spacing-heading-para line-spacing-entry--double para-spacing-para--extra">Method</p>
-                    <p className="line-spacing-body-para line-spacing-entry--double para-spacing-para--extra">Lorem ipsum dolor sit amet, consectetur adipiscing.</p>
-                    <p className="line-spacing-heading-para line-spacing-entry--double para-spacing-para--extra">Results</p>
-                    <p className="line-spacing-body-para line-spacing-entry--double para-spacing-para--extra">Sed do eiusmod tempor incididunt ut labore.</p>
-                  </div>
-                </div>
-                <div className="para-spacing-col">
-                  <span className="para-spacing-tag para-spacing-tag--right">✓ No extra spacing</span>
-                  <div className="para-spacing-page">
-                    <p className="line-spacing-heading-para line-spacing-entry--double para-spacing-para--none">Method</p>
-                    <p className="line-spacing-body-para line-spacing-entry--double para-spacing-para--none">Lorem ipsum dolor sit amet, consectetur adipiscing.</p>
-                    <p className="line-spacing-heading-para line-spacing-entry--double para-spacing-para--none">Results</p>
-                    <p className="line-spacing-body-para line-spacing-entry--double para-spacing-para--none">Sed do eiusmod tempor incididunt ut labore.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
-          {check.rule === "Body paragraph spacing" ? (
-            <div className="para-spacing-example">
-              <p className="para-spacing-example-label">Paragraphs must have 0 pt spacing before and after:</p>
-              <div className="para-spacing-demo">
-                <div className="para-spacing-col">
-                  <span className="para-spacing-tag para-spacing-tag--wrong">✗ Extra spacing</span>
-                  <div className="para-spacing-page">
-                    <p className="para-spacing-para para-spacing-para--extra">Lorem ipsum dolor sit amet, consectetur adipiscing elit ut labore.</p>
-                    <p className="para-spacing-para para-spacing-para--extra">Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>
-                    <p className="para-spacing-para para-spacing-para--extra">Ut enim ad minim veniam quis nostrud exercitation ullamco.</p>
-                  </div>
-                </div>
-                <div className="para-spacing-col">
-                  <span className="para-spacing-tag para-spacing-tag--right">✓ No extra spacing</span>
-                  <div className="para-spacing-page">
-                    <p className="para-spacing-para para-spacing-para--none">Lorem ipsum dolor sit amet, consectetur adipiscing elit ut labore.</p>
-                    <p className="para-spacing-para para-spacing-para--none">Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>
-                    <p className="para-spacing-para para-spacing-para--none">Ut enim ad minim veniam quis nostrud exercitation ullamco.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
-          {check.rule === "Body line spacing" ? (
-            <div className="line-spacing-example">
-              <p className="line-spacing-example-label">Body text must be double-spaced:</p>
-              <div className="line-spacing-demo">
-                <div className="line-spacing-col">
-                  <span className="line-spacing-tag line-spacing-tag--wrong">✗ Single spacing</span>
-                  <div className="line-spacing-page">
-                    <p className="line-spacing-body-para line-spacing-entry--single">Lorem ipsum dolor sit amet, consectetur adipiscing elit.</p>
-                    <p className="line-spacing-body-para line-spacing-entry--single">Sed do eiusmod tempor incididunt ut labore et dolore.</p>
-                  </div>
-                </div>
-                <div className="line-spacing-col">
-                  <span className="line-spacing-tag line-spacing-tag--right">✓ Double spacing</span>
-                  <div className="line-spacing-page">
-                    <p className="line-spacing-body-para line-spacing-entry--double">Lorem ipsum dolor sit amet, consectetur adipiscing elit.</p>
-                    <p className="line-spacing-body-para line-spacing-entry--double">Sed do eiusmod tempor incididunt ut labore et dolore.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
-          {check.rule === "Heading line spacing" ? (
-            <div className="line-spacing-example">
-              <p className="line-spacing-example-label">Headings must be double-spaced:</p>
-              <div className="line-spacing-demo">
-                <div className="line-spacing-col">
-                  <span className="line-spacing-tag line-spacing-tag--wrong">✗ Single spacing</span>
-                  <div className="line-spacing-page">
-                    <p className="line-spacing-heading-para line-spacing-entry--single">Method</p>
-                    <p className="line-spacing-body-para line-spacing-entry--single">Lorem ipsum dolor sit amet, consectetur adipiscing.</p>
-                    <p className="line-spacing-heading-para line-spacing-entry--single">Results</p>
-                    <p className="line-spacing-body-para line-spacing-entry--single">Sed do eiusmod tempor incididunt ut labore.</p>
-                  </div>
-                </div>
-                <div className="line-spacing-col">
-                  <span className="line-spacing-tag line-spacing-tag--right">✓ Double spacing</span>
-                  <div className="line-spacing-page">
-                    <p className="line-spacing-heading-para line-spacing-entry--double">Method</p>
-                    <p className="line-spacing-body-para line-spacing-entry--double">Lorem ipsum dolor sit amet, consectetur adipiscing.</p>
-                    <p className="line-spacing-heading-para line-spacing-entry--double">Results</p>
-                    <p className="line-spacing-body-para line-spacing-entry--double">Sed do eiusmod tempor incididunt ut labore.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
-          {check.rule === "References line spacing" ? (
-            <div className="line-spacing-example">
-              <p className="line-spacing-example-label">References must be double-spaced:</p>
-              <div className="line-spacing-demo">
-                <div className="line-spacing-col">
-                  <span className="line-spacing-tag line-spacing-tag--wrong">✗ Single spacing</span>
-                  <div className="line-spacing-page">
-                    <p className="line-spacing-entry line-spacing-entry--single">Smith, J. A. (2023). <em>Book title here.</em> Publisher.</p>
-                    <p className="line-spacing-entry line-spacing-entry--single">Jones, B. C. (2022). Article title. <em>Journal Name, 10</em>(2), 45–67.</p>
-                  </div>
-                </div>
-                <div className="line-spacing-col">
-                  <span className="line-spacing-tag line-spacing-tag--right">✓ Double spacing</span>
-                  <div className="line-spacing-page">
-                    <p className="line-spacing-entry line-spacing-entry--double">Smith, J. A. (2023). <em>Book title here.</em> Publisher.</p>
-                    <p className="line-spacing-entry line-spacing-entry--double">Jones, B. C. (2022). Article title. <em>Journal Name, 10</em>(2), 45–67.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
-          {check.rule === "Body first-line indents" ? (
-            <div className="first-line-indent-example">
-              <p className="first-line-indent-example-label">Each paragraph must begin with a 0.5" indent:</p>
-              <div className="first-line-indent-demo">
-                <div className="first-line-indent-col">
-                  <span className="first-line-indent-tag first-line-indent-tag--wrong">✗ Wrong</span>
-                  <div className="first-line-indent-page">
-                    <p className="first-line-indent-para first-line-indent-para--none">Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor.</p>
-                    <p className="first-line-indent-para first-line-indent-para--none">Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi.</p>
-                  </div>
-                </div>
-                <div className="first-line-indent-col">
-                  <span className="first-line-indent-tag first-line-indent-tag--right">✓ Correct</span>
-                  <div className="first-line-indent-page">
-                    <p className="first-line-indent-para first-line-indent-para--indented">Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor.</p>
-                    <p className="first-line-indent-para first-line-indent-para--indented">Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
-          {check.rule === "Reference hanging indent" ? (
-            <div className="hanging-indent-example">
-              <p className="hanging-indent-example-label">Example:</p>
-              <div className="hanging-indent-demo">
-                <p className="hanging-indent-entry">
-                  Smith, J. A. (2023). <em>The title of a really long book that wraps onto a second line to show the indent effect.</em> Publisher Name.
-                </p>
-                <p className="hanging-indent-entry">
-                  Jones, B. C., &amp; Lee, D. E. (2021). Another reference entry that also wraps to demonstrate the spacing between entries. Publisher.
-                </p>
-              </div>
-            </div>
-          ) : null}
           {check.rule === "Reference title capitalization" ? (
             <div className="citation-example">
               <p className="citation-example-label">Reference titles use sentence case — only the first word, the first word after a colon, and proper nouns are capitalized:</p>
@@ -534,27 +261,6 @@ function CheckCard({ check, issueNumber }) {
                   <span className="citation-example-tag citation-example-tag--right">✓ Correct (sentence case)</span>
                   <div className="citation-example-page">
                     <p className="citation-body-text">Smith, J. A. (2023). <em>The effects of social media on student academic performance.</em> Publisher.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
-          {check.rule === "Font" ? (
-            <div className="citation-example">
-              <p className="citation-example-label">Use 12-point Times New Roman consistently throughout:</p>
-              <div className="citation-example-demo">
-                <div className="citation-example-col">
-                  <span className="citation-example-tag citation-example-tag--wrong">✗ Wrong</span>
-                  <div className="citation-example-page">
-                    <p className="citation-body-text font-example--wrong-heading">Results</p>
-                    <p className="citation-body-text font-example--wrong-body">The experiment showed significant effects on participant response times across all conditions tested.</p>
-                  </div>
-                </div>
-                <div className="citation-example-col">
-                  <span className="citation-example-tag citation-example-tag--right">✓ Correct</span>
-                  <div className="citation-example-page">
-                    <p className="citation-body-text font-example--right-heading">Results</p>
-                    <p className="citation-body-text font-example--right-body">The experiment showed significant effects on participant response times across all conditions tested.</p>
                   </div>
                 </div>
               </div>
@@ -659,31 +365,6 @@ function CheckCard({ check, issueNumber }) {
                   <span className="citation-example-tag citation-example-tag--right">✓ DOI included</span>
                   <div className="citation-example-page">
                     <p className="citation-ref-entry">Smith, J. A. (2023). <em>Book title.</em> Publisher. https://doi.org/10.xxxx/xxxxx</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
-          {check.rule === "References heading alignment" ? (
-            <div className="heading-alignment-example">
-              <p className="heading-alignment-example-label">The heading must be centered:</p>
-              <div className="heading-alignment-demo">
-                <div className="heading-alignment-col">
-                  <span className="heading-alignment-tag heading-alignment-tag--wrong">✗ Wrong</span>
-                  <div className="heading-alignment-page">
-                    <p className="heading-alignment-heading heading-alignment-heading--left">References</p>
-                    <div className="heading-alignment-lines">
-                      <span /><span /><span className="heading-alignment-line--short" />
-                    </div>
-                  </div>
-                </div>
-                <div className="heading-alignment-col">
-                  <span className="heading-alignment-tag heading-alignment-tag--right">✓ Correct</span>
-                  <div className="heading-alignment-page">
-                    <p className="heading-alignment-heading heading-alignment-heading--center">References</p>
-                    <div className="heading-alignment-lines">
-                      <span /><span /><span className="heading-alignment-line--short" />
-                    </div>
                   </div>
                 </div>
               </div>
@@ -923,7 +604,7 @@ function DocxDropZone({ fileName, isAnalyzing, onFileSelected, compact }) {
   );
 }
 
-function AppInfoCard({ canInstall, triggerInstall }) {
+function AppInfoCard() {
   return (
     <aside className="app-info-card" aria-label="Application information">
       <div className="beta-notice" role="note">
@@ -960,20 +641,9 @@ function AppInfoCard({ canInstall, triggerInstall }) {
           ))}
         </ul>
       </div>
-      {canInstall && (
-        <div className="install-section">
-          <h2>Install APA Coach</h2>
-          <p>Add APA Coach to your device for quick access. Formatting checks work offline; reference link verification requires a connection to the internet.</p>
-          <button className="install-button" type="button" onClick={triggerInstall}>
-            Install App
-          </button>
-        </div>
-      )}
     </aside>
   );
 }
-
-const SESSION_KEY = "apa-coach-session";
 
 function App() {
   const [report, setReport] = useState(null);
@@ -982,28 +652,6 @@ function App() {
   const [analyzePhase, setAnalyzePhase] = useState("Analyzing document…");
   const [fileName, setFileName] = useState("");
   const analysisToken = useRef(0);
-  const { canInstall, triggerInstall } = useInstallPrompt();
-
-  useEffect(() => {
-    try {
-      const saved = sessionStorage.getItem(SESSION_KEY);
-      if (saved) {
-        const { report: savedReport, fileName: savedFileName } = JSON.parse(saved);
-        setReport(savedReport);
-        setFileName(savedFileName);
-      }
-    } catch {
-      sessionStorage.removeItem(SESSION_KEY);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (report) {
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify({ report, fileName }));
-    } else {
-      sessionStorage.removeItem(SESSION_KEY);
-    }
-  }, [report, fileName]);
 
   async function analyzeSelectedFile(file) {
     const token = ++analysisToken.current;
@@ -1029,7 +677,6 @@ function App() {
       const result = await analyzeDocxFile(file, (phase) => setAnalyzePhase(phase));
       if (token !== analysisToken.current) return;
       setReport(result);
-      window.goatcounter?.count({ path: "paper-checked", title: "Paper Checked", event: true });
     } catch (analysisError) {
       if (token !== analysisToken.current) return;
       setError(analysisError.message || "APA Coach could not read this .docx file.");
@@ -1059,14 +706,14 @@ function App() {
             </div>
             <h1>Check APA 7 Formatting</h1>
             <p>
-              Submit a Word document to verify its compatibility with APA 7. Files are not uploaded or stored — your paper stays in your browser. DOIs and URLs in your references are checked against public databases to verify they resolve correctly. Formatting checks work offline; reference link verification requires a connection to the internet.
+              Submit a Word document to verify its compatibility with APA 7. Files are not uploaded or stored — your paper stays in your browser. DOIs and URLs in your references are checked against public databases to verify they resolve correctly. Citation and reference checks work offline; reference link verification requires a connection to the internet.
             </p>
           </div>
           <DocxDropZone fileName={fileName} isAnalyzing={isAnalyzing} onFileSelected={analyzeSelectedFile} />
         </header>
       )}
 
-      {!report ? <AppInfoCard canInstall={canInstall} triggerInstall={triggerInstall} /> : null}
+      {!report ? <AppInfoCard /> : null}
       {isAnalyzing ? <p className="notice" role="status" aria-live="polite">{analyzePhase}</p> : null}
       {error ? (
         <p className="error" role="alert">
@@ -1074,7 +721,7 @@ function App() {
         </p>
       ) : null}
       {report ? <Report report={report} /> : null}
-      {report ? <AppInfoCard canInstall={canInstall} triggerInstall={triggerInstall} /> : null}
+      {report ? <AppInfoCard /> : null}
       <footer className="app-footer">
         <p>APA Coach &copy; 2026 Patrick Frank</p>
         <p>GPL-3.0 Licensed</p>

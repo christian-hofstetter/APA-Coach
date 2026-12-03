@@ -52,7 +52,7 @@ function checkMyNewRule(extracted) {
 - `resources` — help links; only shown when `status === "fail"`
 - `applicableParagraphs` — number of paragraphs the check applied to (0 for document-level checks)
 
-For checks that iterate over paragraphs, use the helper `getParagraphsByRole(extracted, role)` (roles: `"body"`, `"heading"`, `"titlePage"`, `"referencesEntry"`, `"blank"`). Use `finishCheck(...)` to build the return value — it computes `status`, `matched`, etc. automatically from your `failures` and `unknowns` arrays. Look at `checkAlignment` or `checkFirstLineIndents` for a worked example.
+For checks that iterate over paragraphs, use the helper `getParagraphsByRole(extracted, role)` (roles: `"body"`, `"heading"`, `"titlePage"`, `"referencesEntry"`, `"blank"`). Use `finishCheck(...)` to build the return value — it computes `status`, `matched`, etc. automatically from your `failures` and `unknowns` arrays. Look at `checkReferenceYear` or `checkReferenceDOIFormat` for a worked example.
 
 ### 2. Add how-to-fix steps in `getHowToFix`
 
