@@ -43,7 +43,6 @@ test("Pasted text with a reference list heading runs every citation and referenc
     "reference-doi-format",
     "reference-doi-or-url",
     "reference-forbidden-phrases",
-    "reference-italics",
     "reference-list-alphabetical-order",
     "reference-list-heading",
     "reference-publisher-location",

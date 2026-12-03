@@ -54,8 +54,7 @@ The report can be printed or saved as a PDF directly from the browser using the 
 | Reference authors | Author names use „Nachname, Initialen" with correct initials and spacing; „, &" (with the comma, APA 7) before the last author, never „und"/"and" or "et al." |
 | Reference year format | Publication year (or German date, or „n. d.") is in parentheses immediately after the author(s), followed by a period |
 | References alphabetical order | Entries are sorted by all authors, then year, with ä = a, ö = o, ü = u, ß = ss; a particle written as part of the surname („von Goethe, J. W.") counts (Heidelberg 2020) |
-| Reference title capitalization | Article and chapter titles use sentence case; flags titles where multiple mid-sentence words are capitalized |
-| Reference italics | Book and report titles are italicized; journal article titles are not; journal name and volume number are italicized |
+| Reference title capitalization | English titles (the entry language is detected) use sentence case; flags runs of capitalised words (Title Case) and a lowercase subtitle after a colon. German titles keep their capitalised nouns and are not checked; journal names keep their own capitalization. Italics are not checked (plain-text input) |
 | Reference punctuation | Flags incorrect page-range prefixes ("pp." not used in journal references), missing volume/issue spacing, and hyphen vs. en dash in page ranges |
 | Reference abbreviation convention | Each Reference entry's language (German or English) is detected; German entries use „Hrsg.", „Aufl." and „S.", English entries may use „Eds.", „ed." and „pp."; flags English entries that mix the two conventions within the list |
 | Reference publisher location | Flags APA 6 publisher locations („Göttingen: Hogrefe"); APA 7 names only the publisher |

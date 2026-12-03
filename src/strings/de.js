@@ -33,6 +33,8 @@
 //             the Pasted text.
 // Rule ids are kebab-case, language-neutral and never change once released.
 
+const { toSentenceCase } = require("../checks/sentenceCase");
+
 const ui = {
   documentTitle: "APA Coach",
   logoAlt: "APA Coach",
@@ -249,14 +251,6 @@ const rules = {
     howToFix: [
         "When you cite two works by the same author(s) published in the same year, add a letter suffix: (Smith, 2020a) and (Smith, 2020b).",
         "Make sure the same suffix appears in both the in-text citation and the reference entry.",
-    ],
-  },
-  "citation-title-format": {
-    name: "Titel in Zitationen",
-    category: "citations",
-    howToFix: [
-        "Check the title's formatting (italics or quotation marks) in both the in-text citation and the References entry — they must match.",
-        "Select the entire title in the citation and reapply the formatting so it's consistent from start to finish, not partially applied.",
     ],
   },
   "uncited-references": {
@@ -481,29 +475,37 @@ const rules = {
     name: "Groß- und Kleinschreibung englischer Titel",
     category: "references",
     howToFix: [
-        "Capitalize the first letter of the first word of the title.",
-        "Capitalize the first letter of the first word of the subtitle (after the colon).",
-        "Example — correct: \"The effects of social media on academic performance\"",
-        "Example — incorrect: \"The Effects of Social Media on Academic Performance\"",
-        "Proper nouns (names of people, places, organizations, brands) stay capitalized: \"Facebook\", \"United States\", \"COVID-19\".",
-        "Note: This check may flag titles containing correctly capitalized proper nouns (e.g., \"African American\"), and may miss titles where every word is capitalized with no lowercase words in between. When in doubt, review manually.",
+      "Schreibe englische Titel in Satzschreibung (sentence case): groß nur das erste Wort, das erste Wort nach einem Doppelpunkt und Eigennamen.",
+      "Eigennamen und Abkürzungen bleiben groß: „Freud“, „United States“, „IBM SPSS“, „COVID-19“.",
+      "Deutsche Titel behalten die Großschreibung der Substantive; sie werden hier nicht geprüft.",
+      "Zeitschriftennamen behalten ihre eigene Schreibweise: „Journal of Educational Psychology“.",
+      "Hinweis: Die Regel kann richtig geschriebene Eigennamen aus mehreren Wörtern („African American“) markieren. Prüfe solche Stellen selbst.",
     ],
     example: {
-      label: "Englische Titel stehen in Satzschreibung: Groß geschrieben werden nur das erste Wort, das erste Wort nach einem Doppelpunkt und Eigennamen.",
-      wrong: { tag: "✗ Falsch (Title Case)", lines: [{ kind: "ref", text: "Smith, J. A. (2023). *The Effects of Social Media on Student Academic Performance.* Publisher." }] },
-      right: { tag: "✓ Richtig (Satzschreibung)", lines: [{ kind: "ref", text: "Smith, J. A. (2023). *The effects of social media on student academic performance.* Publisher." }] },
+      label: "Englische Titel stehen in Satzschreibung, der Zeitschriftenname nicht:",
+      wrong: { tag: "✗ Title Case", lines: [{ kind: "ref", text: "Gruber, H., & Mandl, H. (2000). ==Expertise and the Development of Professional Competence==. Journal of Educational Psychology, 92(3), 455–469." }] },
+      right: { tag: "✓ Satzschreibung", lines: [{ kind: "ref", text: "Gruber, H., & Mandl, H. (2000). Expertise and the development of professional competence. Journal of Educational Psychology, 92(3), 455–469." }] },
     },
-  },
-  "reference-italics": {
-    name: "Kursivschrift",
-    category: "references",
-    howToFix: [
-        "Book, report, and standalone work titles should be italicized.",
-        "Journal article and book chapter titles should NOT be italicized — remove any italic formatting.",
-        "For journal articles: italicize only the journal name and volume number. The issue number in parentheses and page range should not be italic.",
-        "Write journal titles in full — do not abbreviate: \"International Journal of Information and Learning Technology\", not \"Int. J. Inf. Learn. Technol.\"",
-        "In Word, select the text and press Ctrl+I (Cmd+I on Mac) to toggle italic.",
-    ],
+    card: {
+      expected: "Englische Titel stehen in Satzschreibung: groß nur das erste Wort, das erste Wort nach einem Doppelpunkt und Eigennamen. Deutsche Titel und Zeitschriftennamen behalten ihre Großschreibung.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 englischer Titel steht nicht in Satzschreibung."
+          : `${count} englische Titel stehen nicht in Satzschreibung.`,
+      foundPass: "Alle englischen Titel stehen in Satzschreibung.",
+    },
+    findings: {
+      "title-case": {
+        message: "Dieser englische Titel ist in Title Case geschrieben. APA 7 verlangt Satzschreibung: Nur das erste Wort, das erste Wort nach einem Doppelpunkt und Eigennamen werden großgeschrieben.",
+        howToFix: "Schreibe alle anderen Wörter klein. Eigennamen und Abkürzungen bleiben groß.",
+        example: (text) => toSentenceCase(text),
+      },
+      "subtitle-lowercase": {
+        message: "Nach dem Doppelpunkt beginnt ein Untertitel. In Satzschreibung wird sein erstes Wort großgeschrieben.",
+        howToFix: "Schreibe das erste Wort nach dem Doppelpunkt groß.",
+        example: (text) => toSentenceCase(text),
+      },
+    },
   },
   "reference-punctuation": {
     name: "Band, Heft und Seiten",
