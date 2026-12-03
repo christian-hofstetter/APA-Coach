@@ -1,5 +1,5 @@
 const { ruleText } = require("../strings/de");
-const { findingInParagraph } = require("./findings");
+const { findingInParagraph, findingInEntry } = require("./findings");
 const {
   PARTICLE,
   WORD_START,
@@ -22,28 +22,6 @@ const REFERENCE_DATE_PAREN_RE = new RegExp(`\\((${REFERENCE_DATE})(?:,\\s*[^)]+)
 const { detectEntryLanguage } = require("./entryLanguage");
 const { hasTitleCase, hasLowercaseSubtitle } = require("./sentenceCase");
 
-const BARE_URL_ISSUE = "One or more entries appear to be bare URLs with no author, title, or year. APA references must include the author, publication year, title, and source — a URL alone is not a complete reference.";
-const APA_DOIS_URLS_RESOURCE = {
-  label: "APA Style DOIs and URLs",
-  url: "https://apastyle.apa.org/style-grammar-guidelines/references/dois-urls",
-};
-const APA_REFERENCES_PAGE_SCRIBBR_RESOURCE = {
-  label: "Scribbr Guide to APA Reference Pages",
-  url: "https://www.scribbr.com/apa-style/apa-reference-page/",
-};
-const INLINE_CITATIONS_APA_RESOURCE = {
-  label: "APA Style: In-text citations",
-  url: "https://apastyle.apa.org/style-grammar-guidelines/citations",
-};
-const INLINE_CITATIONS_OWL_RESOURCE = {
-  label: "Purdue OWL: In-Text Citations — The Basics",
-  url: "https://owl.purdue.edu/owl/research_and_citation/apa_style/apa_formatting_and_style_guide/in_text_citations_the_basics.html",
-};
-
-const APA_REFERENCE_FORMAT_RESOURCE = {
-  label: "APA Style: Reference Examples",
-  url: "https://apastyle.apa.org/style-grammar-guidelines/references/examples",
-};
 const UNAPPROVED_DOMAINS = [
   "123helpme.com","a1-termpaper.com","academic-papers.blogspot.com","academized.com",
   "activant.in","advancedwriters.com","affordablepapers.com","algebra.com",
@@ -84,7 +62,7 @@ const UNAPPROVED_DOMAINS = [
   "zeepedia.com",
 ];
 
-function finishCheck(id, expectedText, foundText, applicableParagraphs, failures, unknowns, details, howToFix = [], resources = []) {
+function finishCheck(id, expectedText, foundText, applicableParagraphs, failures, unknowns, details, howToFix = []) {
   const checked = applicableParagraphs.length - unknowns.length;
   const matched = checked - failures.length;
   let status = "pass";
@@ -108,14 +86,10 @@ function finishCheck(id, expectedText, foundText, applicableParagraphs, failures
     matched,
     failed: failures.length,
     unknown: unknowns.length,
-    found:
-      applicableParagraphs.length === 0
-        ? "No applicable paragraphs found"
-        : `Applicable: ${applicableParagraphs.length}, checked: ${checked}, matched: ${matched}, unknown: ${unknowns.length}`,
+    found: foundText,
     applicableParagraphs: applicableParagraphs.length,
-    details: applicableParagraphs.length === 0 ? ["No applicable paragraphs were found for this check."] : details,
+    details,
     howToFix: status === "fail" ? howToFix : [],
-    resources: status === "fail" ? resources : [],
   };
 }
 
@@ -292,7 +266,7 @@ function classifyReferenceKind(parsed) {
   }
 
   // Book chapter: "In Editor (Ed.), Book Title" or bare "In Book Title. Publisher."
-  if (/\bIn\s+[^.]*\(Eds?\.\)/i.test(source) || /\bIn\s+[^.]*\(Eds?\.\)/i.test(title)) {
+  if (/\bIn\s+[^.]*\((?:Eds?|Hrsg)\.\)/i.test(source) || /\bIn\s+[^.]*\((?:Eds?|Hrsg)\.\)/i.test(title)) {
     return "book-chapter";
   }
   if (/^\s*In\s+\p{Lu}/u.test(source)) {
@@ -537,19 +511,6 @@ function hasDOIOrURL(text) {
   return /https?:\/\/|doi\.org|\bdoi:\s*10\.|\b10\.\d{4,}\//i.test(text);
 }
 
-function groupHasVisibleDOIOrURL(group) {
-  return group.some((p) => hasDOIOrURL(p.text));
-}
-
-function groupHasHiddenHyperlinkURL(group) {
-  return group.some(
-    (p) =>
-      p.hyperlinkUrls &&
-      p.hyperlinkUrls.some((url) => /https?:\/\//i.test(url)) &&
-      !hasDOIOrURL(p.text),
-  );
-}
-
 function isDomainOnlyUrl(url) {
   try {
     const parsed = new URL(url.trim());
@@ -571,28 +532,6 @@ function groupReferenceEntries(referenceParagraphs) {
   return groups;
 }
 
-function mergeReferenceGroup(group) {
-  if (group.length === 1) return group[0];
-  let text = group[0].text;
-  const runs = [...(group[0].runs || [])];
-  for (let i = 1; i < group.length; i++) {
-    const cont = group[i].text;
-    // Preserve hyphenated word breaks (e.g. "E-" + "Commerce" → "E-Commerce")
-    // otherwise join with a space
-    if (/\-$/.test(text.trimEnd()) && /^\p{L}/u.test(cont.trimStart())) {
-      text = text.trimEnd() + cont.trimStart();
-    } else {
-      text = text.trimEnd() + " " + cont.trimStart();
-    }
-    for (const run of (group[i].runs || [])) runs.push(run);
-  }
-  return { ...group[0], text, runs, isMerged: true, mergedFrom: group };
-}
-
-function getMergedReferenceEntries(referenceParagraphs) {
-  return groupReferenceEntries(referenceParagraphs).map(mergeReferenceGroup);
-}
-
 function looksLikeIncompleteEnd(text) {
   const trimmed = text.trim();
   if (!trimmed) return false;
@@ -605,217 +544,157 @@ function looksLikeContinuationStart(text) {
   return /^\p{Ll}/u.test(trimmed) || /^(https?:\/\/|www\.|doi:)/.test(trimmed);
 }
 
-function hasBrokenReferenceEntries(referenceParagraphs) {
-  for (let i = 0; i < referenceParagraphs.length - 1; i++) {
-    const current = referenceParagraphs[i];
-    const next = referenceParagraphs[i + 1];
-    if (
-      looksLikeReferenceEntryStart(current) &&
-      looksLikeIncompleteEnd(current.text) &&
-      !looksLikeReferenceEntryStart(next) &&
-      looksLikeContinuationStart(next.text)
-    ) {
-      return true;
-    }
-  }
-  return false;
+// A line that continues the Reference entry started on the line before it:
+// that entry does not end like one, and this line starts in lower case.
+function isSplitEntryLine(previous, line) {
+  return (
+    Boolean(previous) &&
+    looksLikeReferenceEntryStart(previous) &&
+    looksLikeIncompleteEnd(previous.text) &&
+    !looksLikeReferenceEntryStart(line) &&
+    looksLikeContinuationStart(line.text)
+  );
 }
 
 function looksLikeBareUrl(paragraph) {
   return /^https?:\/\//i.test(paragraph.text.trim());
 }
 
-// Completeness: does each entry contain the substance of a reference (author, year,
-// title, source) rather than a bare URL or a fragment split across paragraphs?
-function findReferenceCompletenessIssues(referencesHeading, referenceParagraphs) {
-  const issues = [];
-  const bareUrlParagraphs = referenceParagraphs.filter(looksLikeBareUrl);
-  const properEntries = referenceParagraphs.filter((p) => !looksLikeBareUrl(p));
-  const shortParagraphs = properEntries.filter((paragraph) => paragraph.text.trim().length < 40);
+// Shorter than this, a line is no complete Reference entry.
+const FRAGMENT_LENGTH = 40;
 
-  if (referenceParagraphs.length === 0) {
-    issues.push("No reference entries were detected after the References heading.");
-  }
-
-  if (bareUrlParagraphs.length > 0) {
-    issues.push(BARE_URL_ISSUE);
-  }
-
-  if (shortParagraphs.length >= 2) {
-    issues.push("Some reference entries appear incomplete or separated incorrectly.");
-  }
-
-  if (hasBrokenReferenceEntries(properEntries)) {
-    issues.push("Some reference entries appear to be broken across separate paragraphs.");
-  }
-
-  return issues;
+// The incomplete lines of the Reference list, each with its kind: a URL with
+// nothing else ("bare-url"), the continuation of the entry above
+// ("split-entry"), or, when there are at least two of them, a very short line
+// ("fragment": one short entry may just be short).
+function findIncompleteReferenceLines(referenceParagraphs) {
+  const flagged = referenceParagraphs.map((line, i) => {
+    if (looksLikeBareUrl(line)) return { line, kind: "bare-url" };
+    if (isSplitEntryLine(referenceParagraphs[i - 1], line)) return { line, kind: "split-entry" };
+    if (line.text.trim().length < FRAGMENT_LENGTH) return { line, kind: "fragment" };
+    return null;
+  }).filter(Boolean);
+  const fragments = flagged.filter(({ kind }) => kind === "fragment").length;
+  return fragments >= 2 ? flagged : flagged.filter(({ kind }) => kind !== "fragment");
 }
 
-// Hanging indent + double spacing formatting, independent of whether the entry's
-// content is complete.
-function checkReferencesPage(extracted, referencesHeading = findReferencesHeadingNearEnd(extracted.paragraphs)) {
-  const status = referencesHeading ? "pass" : "fail";
-  const isSynthetic = referencesHeading && referencesHeading.synthetic;
-
+// The result of a Rule with German card text from de.js (rules[id].card).
+// `applicable` counts what the Rule looked at; `failed` and `unknown` how many
+// of those failed or need review.
+function cardResult(id, status, foundText, { applicable = 1, failed = 0, unknown = 0, findings = [], details = [] } = {}) {
+  const { card } = ruleText(id);
   return {
-    id: "reference-list-heading",
+    id,
     status,
     passed: status === "pass",
-    expected: "APA requires a References section at the end of the document with the heading 'References'.",
-    expectedText: "APA requires a References section at the end of the document with the heading 'References'.",
-    foundText:
-      status === "fail"
-        ? "APA Coach did not detect a References page at the end of the document."
-        : isSynthetic
-          ? "Reference entries were detected, but APA Coach did not find a 'References' heading above them."
-          : "A References page was detected at the end of the document.",
-    applicable: 1,
-    checked: 1,
-    matched: status === "pass" ? 1 : 0,
-    failed: status === "fail" ? 1 : 0,
-    unknown: 0,
-    found: status === "pass" ? "References page detected" : "References page not detected",
-    applicableParagraphs: referencesHeading ? 1 : 0,
-    details:
-      status === "pass"
-        ? [`Detected References heading at paragraph ${referencesHeading.index}.`]
-        : ["No References heading was detected near the end of the document."],
-    howToFix: status === "fail" ? getHowToFix("reference-list-heading") : [],
-    resources: status === "fail" ? [APA_REFERENCES_PAGE_SCRIBBR_RESOURCE] : [],
+    expected: card.expected,
+    expectedText: card.expected,
+    foundText,
+    found: foundText,
+    applicable,
+    checked: applicable - unknown,
+    matched: Math.max(0, applicable - failed - unknown),
+    failed,
+    unknown,
+    applicableParagraphs: applicable,
+    details,
+    howToFix: status === "fail" ? getHowToFix(id) : [],
+    findings,
   };
+}
+
+// A Finding on a whole line, without its surrounding whitespace.
+function findingOnLine(id, kind, paragraph) {
+  const leading = paragraph.text.length - paragraph.text.trimStart().length;
+  return findingInParagraph(id, kind, paragraph, leading, paragraph.text.trim().length);
+}
+
+// The Reference list heading („Literaturverzeichnis“). Entries found near the
+// end without one are a review Finding on the first entry; no Reference list
+// at all fails, with nothing to point at. Formatting is not checked (ADR 0003).
+function checkReferencesPage(extracted, referencesHeading = findReferencesHeadingNearEnd(extracted.paragraphs)) {
+  const id = "reference-list-heading";
+  const { card } = ruleText(id);
+  if (!referencesHeading) return cardResult(id, "fail", card.foundFail, { failed: 1 });
+  if (!referencesHeading.synthetic) return cardResult(id, "pass", card.foundPass);
+  const [firstEntry] = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
+  const findings = [findingOnLine(id, "missing-heading", firstEntry)];
+  return cardResult(id, "review", card.foundMissingHeading, { unknown: 1, findings });
 }
 
 function checkReferenceCompleteness(extracted, referencesHeading) {
+  const id = "reference-completeness";
+  const { card } = ruleText(id);
   const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const issues = findReferenceCompletenessIssues(referencesHeading, referenceParagraphs);
-  const status = issues.length > 0 ? "fail" : "pass";
-
-  return {
-    id: "reference-completeness",
-    status,
-    passed: status === "pass",
-    expected: "APA requires each reference entry to include the author, publication year, title, and source — not a bare URL or a fragment split across paragraphs.",
-    expectedText: "APA requires each reference entry to include the author, publication year, title, and source — not a bare URL or a fragment split across paragraphs.",
-    foundText:
-      status === "fail"
-        ? issues.join(" ")
-        : "Reference entries appear complete.",
-    applicable: referenceParagraphs.length,
-    checked: referenceParagraphs.length,
-    matched: status === "pass" ? referenceParagraphs.length : Math.max(referenceParagraphs.length - issues.length, 0),
-    failed: issues.length,
-    unknown: 0,
-    found:
-      status === "pass"
-        ? "Reference entries appear complete"
-        : `Completeness issues detected: ${issues.length}`,
-    applicableParagraphs: referenceParagraphs.length,
-    details: issues,
-    howToFix: status === "fail" ? getHowToFix("reference-completeness") : [],
-    resources: [],
-  };
+  const findings = referenceParagraphs.length === 0 && !referencesHeading.synthetic
+    ? [findingOnLine(id, "no-entries", referencesHeading)]
+    : findIncompleteReferenceLines(referenceParagraphs).map(({ line, kind }) => findingOnLine(id, kind, line));
+  const status = findings.length > 0 ? "fail" : "pass";
+  const foundText = findings.length > 0 ? card.foundFail(findings.length) : card.foundPass;
+  return cardResult(id, status, foundText, {
+    applicable: Math.max(referenceParagraphs.length, 1),
+    failed: findings.length,
+    findings,
+    details: findings.map((finding) => `„${finding.text}“: ${finding.message}`),
+  });
 }
 
+// The Body text has in-text citations at all. A missing citation has no place
+// in the text to point at, so this Rule has no Findings; the citation Rules
+// and the matching Rules point at the citations themselves.
 function checkInlineCitations(extracted, referencesHeading) {
   const id = "in-text-citations";
-  const expected = "Each source used in the paper should have an in-text citation.";
-
-  const citationKeys = bodyCitations(extracted, referencesHeading);
-
-  if (citationKeys.length > 0) {
-    return {
-      id, status: "pass", passed: true,
-      expected, expectedText: expected,
-      foundText: `APA Coach found ${citationKeys.length} in-text citation(s) in the document.`,
-      applicable: citationKeys.length, checked: citationKeys.length, matched: citationKeys.length,
-      failed: 0, unknown: 0, found: `${citationKeys.length} in-text citation(s) found`,
-      applicableParagraphs: 0, details: [], howToFix: [], resources: [],
-    };
+  const { card } = ruleText(id);
+  const citations = bodyCitations(extracted, referencesHeading);
+  if (citations.length > 0) {
+    return cardResult(id, "pass", card.foundPass(citations.length), { applicable: citations.length });
   }
-
-  const substantiveCount = extracted.paragraphs.filter(
-    (p) => p.role !== "blank" && p.role !== "titlePage" && (!referencesHeading || p.index < referencesHeading.index),
-  ).length;
-
-  if (substantiveCount <= 2) {
-    return {
-      id, status: "review", passed: false,
-      expected, expectedText: expected,
-      foundText: "APA Coach did not find enough content to check for in-text citations.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "Not enough content", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
-    };
+  // One or two lines are too little to expect a citation in.
+  if (getBodyParagraphs(extracted, referencesHeading).length <= 2) {
+    return cardResult(id, "review", card.foundTooShort, { applicable: 0 });
   }
-
-  return {
-    id, status: "fail", passed: false,
-    expected, expectedText: expected,
-    foundText: "APA Coach did not find any in-text citations. If you used sources, add (Author, Year) citations throughout the body.",
-    applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-    found: "No in-text citations found", applicableParagraphs: 0,
-    details: [], howToFix: getHowToFix(id), resources: [INLINE_CITATIONS_APA_RESOURCE, INLINE_CITATIONS_OWL_RESOURCE],
-  };
+  return cardResult(id, "fail", card.foundFail, { failed: 1 });
 }
 
+// The journal part of a Reference entry ("Diagnostica, 61(4), 222–235") as
+// { index, length } in the entry's joined text, or the whole first line when it
+// cannot be found.
+function journalPartOf(entry, parsed) {
+  const index = parsed.sourcePart ? entry.text.indexOf(parsed.sourcePart) : -1;
+  if (index !== -1) return { index, length: parsed.sourcePart.length };
+  const first = entry.lines[0].text;
+  const leading = first.length - first.trimStart().length;
+  return { index: leading, length: first.trim().length };
+}
+
+// Journal articles give their DOI (APA 7). Books and chapters need none, and
+// many older articles have none, so a journal article without a DOI or URL is
+// a review Finding rather than a fail.
 function checkReferenceDOIs(extracted, referencesHeading) {
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
+  const id = "reference-doi-or-url";
+  const { card } = ruleText(id);
+  const entries = getReferenceEntryLines(extracted, referencesHeading);
+  if (entries.length === 0) return noReferenceEntriesResult(id);
 
-  if (entryParagraphs.length === 0) {
-    return {
-      id: "reference-doi-or-url",
-      status: "review",
-      passed: false,
-      expected: "APA 7th edition requires a DOI or URL for most sources.",
-      expectedText: "APA 7th edition requires a DOI or URL for most sources.",
-      foundText: "APA Coach could not find any reference entries to check for DOIs.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "No references found",
-      applicableParagraphs: 0,
-      details: [], howToFix: [], resources: [],
-    };
-  }
+  const articles = entries
+    .map((entry) => ({ entry, parsed: parseReferenceEntry({ text: entry.text }) }))
+    .filter(({ parsed }) => parsed.kindGuess === "journal-article");
+  if (articles.length === 0) return cardResult(id, "pass", card.foundNoArticles, { applicable: 0 });
 
-  const groups = groupReferenceEntries(referenceParagraphs);
-  const total = groups.length;
-
-  const missingGroups = groups.filter((g) => !groupHasVisibleDOIOrURL(g));
-  const hiddenLinkGroups = missingGroups.filter((g) => groupHasHiddenHyperlinkURL(g));
-  const trulyMissingGroups = missingGroups.filter((g) => !groupHasHiddenHyperlinkURL(g));
-  const status = missingGroups.length === 0 ? "pass" : "fail";
-
-  const missingItems = [
-    ...hiddenLinkGroups.map((g) => {
-      const preview = g[0].text.length > 70 ? g[0].text.substring(0, 70) + "…" : g[0].text;
-      return `${preview} — URL is hidden in a hyperlink; paste it as visible text`;
-    }),
-    ...trulyMissingGroups.map((g) => (g[0].text.length > 80 ? g[0].text.substring(0, 80) + "…" : g[0].text)),
-  ];
-
-  return {
-    id: "reference-doi-or-url",
-    status,
-    passed: status === "pass",
-    expected: "APA 7th edition requires a DOI or URL for most sources.",
-    expectedText: "APA 7th edition requires a DOI or URL for most sources.",
-    foundText:
-      status === "pass"
-        ? `All ${total} references include a DOI or URL.`
-        : `${missingGroups.length} of ${total} reference${total === 1 ? "" : "s"} appear to be missing a visible DOI or URL.`,
-    applicable: total,
-    checked: total,
-    matched: total - missingGroups.length,
-    failed: missingGroups.length,
-    unknown: 0,
-    found: status === "pass" ? "All references have DOI/URL" : `${missingGroups.length} reference(s) missing DOI/URL`,
-    applicableParagraphs: entryParagraphs.length,
-    details: missingItems.map((item) => `Issue: "${item}"`),
-    howToFix: status === "fail" ? getHowToFix("reference-doi-or-url") : [],
-    resources: status === "fail" ? [APA_DOIS_URLS_RESOURCE] : [],
-    missingItems: status === "fail" ? missingItems : [],
-    missingItemsLabel: "References missing a visible DOI or URL:",
-  };
+  const findings = articles
+    .filter(({ entry }) => !hasDOIOrURL(entry.text))
+    .map(({ entry, parsed }) => {
+      const { index, length } = journalPartOf(entry, parsed);
+      return findingInEntry(id, "journal-without-doi", entry, index, length);
+    });
+  const status = findings.length > 0 ? "review" : "pass";
+  const foundText = findings.length > 0 ? card.foundReview(findings.length) : card.foundPass;
+  return cardResult(id, status, foundText, {
+    applicable: articles.length,
+    unknown: findings.length,
+    findings,
+    details: findings.map((finding) => `„${finding.text}“`),
+  });
 }
 
 // Paired asterisks or double asterisks around text that starts with a letter.
@@ -854,7 +733,7 @@ function checkUnconvertedMarkup(extracted) {
 
   return {
     ...finishCheck(id, expected, foundText, applicableParagraphs, failures, [], details,
-      getHowToFix(id), []),
+      getHowToFix(id)),
     findings,
     missingItems: missingItems.length > 0 ? missingItems : [],
     missingItemsLabel: missingItems.length > 0 ? card.itemsLabel : "",
@@ -926,7 +805,7 @@ function noReferenceEntriesResult(id, foundText) {
     foundText: foundText ?? card.foundNone,
     applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
     found: foundText ?? card.foundNone, applicableParagraphs: 0,
-    details: [], howToFix: [], resources: [], missingItems: [], missingItemsLabel: "", findings: [],
+    details: [], howToFix: [], missingItems: [], missingItemsLabel: "", findings: [],
   };
 }
 
@@ -1137,65 +1016,45 @@ function checkReferencesAlphabeticalOrder(extracted, referencesHeading) {
 }
 
 
+// „S.“, "p." or "pp." before the pages of a journal article.
+const JOURNAL_PAGE_PREFIX_RE = /(?<!\p{L})(?:pp?|S)\.(?=\s*\d)/gu;
+// A space between volume and issue: "61 (4)".
+const SPACE_BEFORE_ISSUE_RE = /(?<!\d)\d+\s+\(\s*\d+[^)]*\)/gu;
+
+// Volume, issue and pages of journal articles (APA 7; Graz 2021):
+// „Diagnostica, 61(4), 222–235“. Only entries recognised as journal articles
+// are checked; in a book chapter „S. 3–25“ is right.
 function checkReferencePunctuation(extracted, referencesHeading) {
   const id = "reference-punctuation";
-  const expected = "For journal articles, APA formats the volume, issue, and page range as follows — the issue number in parentheses is only included when present:";
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
+  const { card } = ruleText(id);
+  const entries = getReferenceEntryLines(extracted, referencesHeading);
+  if (entries.length === 0) return noReferenceEntriesResult(id);
 
-  if (entryParagraphs.length === 0) {
-    return {
-      id, status: "review", passed: false, expected, expectedText: expected,
-      foundText: "No reference entries found.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "No references", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
-    };
+  const articles = entries
+    .map((entry) => ({ entry, parsed: parseReferenceEntry({ text: entry.text }) }))
+    .filter(({ parsed }) => parsed.kindGuess === "journal-article" && parsed.sourcePart);
+  if (articles.length === 0) return cardResult(id, "pass", card.foundNoArticles, { applicable: 0 });
+
+  const findings = [];
+  const flaggedEntries = [];
+  for (const { entry, parsed } of articles) {
+    const sourceIndex = entry.text.indexOf(parsed.sourcePart);
+    if (sourceIndex === -1) continue;
+    const found = [
+      ...[...parsed.sourcePart.matchAll(JOURNAL_PAGE_PREFIX_RE)].map((m) => ({ kind: "page-prefix", m })),
+      ...[...parsed.sourcePart.matchAll(SPACE_BEFORE_ISSUE_RE)].map((m) => ({ kind: "space-before-issue", m })),
+    ].sort((a, b) => a.m.index - b.m.index);
+    for (const { kind, m } of found) findings.push(findingInEntry(id, kind, entry, sourceIndex + m.index, m[0].length));
+    if (found.length > 0) flaggedEntries.push(entry);
   }
 
-  const failures = [];
-  const unknowns = [];
-  const details = [];
-
-  for (const p of entryParagraphs) {
-    const parsed = parseReferenceEntry(p);
-    if (parsed.kindGuess === "unknown") { unknowns.push(p); continue; }
-
-    if (parsed.kindGuess === "journal-article" && parsed.sourcePart) {
-      // No p./pp. in journal page ranges
-      if (/\bpp?\.\s*\d/i.test(parsed.sourcePart)) {
-        failures.push(p);
-        const src = parsed.sourcePart.length > 60 ? parsed.sourcePart.slice(0, 60) + "…" : parsed.sourcePart;
-        details.push(`Journal page ranges should not use "p." or "pp.": "${src}"`);
-        continue;
-      }
-      // No space between volume and issue: 15(3) not 15 (3)
-      if (/\d\s+\(\s*\d/.test(parsed.sourcePart)) {
-        failures.push(p);
-        const src = parsed.sourcePart.length > 60 ? parsed.sourcePart.slice(0, 60) + "…" : parsed.sourcePart;
-        details.push(`Write volume and issue with no space: "15(3)" not "15 (3)": "${src}"`);
-      }
-    }
-  }
-
-  const foundText =
-    failures.length > 0
-      ? `${failures.length} reference${failures.length === 1 ? "" : "s"} appear to have punctuation issues.`
-      : unknowns.length > 0
-        ? "APA Coach could not verify punctuation for some entries — please review manually."
-        : "Reference punctuation appears correct.";
-
-  const expectedItems = [
-    "With volume, issue, and pages: Journal Title, *11*(1), 99–110.",
-    "Without an issue number: Journal Title, *11*, 99–110.",
-    "With an article number instead of pages: Journal Title, *11*(1), Article e0306639.",
-    "Do not add \"p.\" or \"pp.\" before the page range.",
-  ];
-
-  return {
-    ...finishCheck(id, expected, foundText, entryParagraphs, failures, unknowns, details,
-      getHowToFix(id), [APA_REFERENCE_FORMAT_RESOURCE]),
-    expectedItems,
-  };
+  const status = findings.length > 0 ? "fail" : "pass";
+  return cardResult(id, status, findings.length > 0 ? card.foundFail(flaggedEntries.length) : card.foundPass, {
+    applicable: articles.length,
+    failed: flaggedEntries.length,
+    findings,
+    details: findings.map((finding) => `„${finding.text}“: ${finding.message}`),
+  });
 }
 
 // Outdated ways of writing a DOI, each flagged with its https://doi.org/ form.
@@ -1311,7 +1170,6 @@ function citationRuleResult(id, findings, applicable, failStatus = "fail") {
     applicableParagraphs: 0,
     details: findings.map((finding) => `„${finding.text}“: ${finding.message}`),
     howToFix: status === "fail" ? getHowToFix(id) : [],
-    resources: [],
     findings,
   };
 }
@@ -1721,7 +1579,7 @@ function matchingReviewResult(id, foundText) {
     expected: card.expected, expectedText: card.expected,
     foundText, found: foundText,
     applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-    applicableParagraphs: 0, details: [], howToFix: [], resources: [], findings: [],
+    applicableParagraphs: 0, details: [], howToFix: [], findings: [],
   };
 }
 
@@ -1837,21 +1695,6 @@ function getReferenceEntryLines(extracted, referencesHeading) {
   return groups.map((lines) => ({ lines, text: lines.map((p) => p.text).join("\n") }));
 }
 
-// A Finding at `index`/`length` in an entry's joined text. A span that runs
-// over a line break is cut at the end of its first line. `data` is passed on to
-// the string table functions (see findingInParagraph).
-function findingInEntry(id, kind, entry, index, length, data) {
-  let offset = 0;
-  for (const line of entry.lines) {
-    if (index <= offset + line.text.length) {
-      const inLine = index - offset;
-      return findingInParagraph(id, kind, line, inLine, Math.min(length, line.text.length - inLine), data);
-    }
-    offset += line.text.length + 1;
-  }
-  throw new Error(`Offset ${index} is outside the Reference entry`);
-}
-
 // Result of a Reference entry Rule that reads its card text from de.js.
 // uncheckedEntries: entries the Rule could not read (status "review" unless
 // another entry fails; card.foundUnknown says so).
@@ -1865,7 +1708,7 @@ function finishEntryRule(id, entries, flaggedEntries, findings, uncheckedEntries
     ? card.foundFail(failures.length)
     : unknowns.length > 0 ? card.foundUnknown : card.foundPass;
   return {
-    ...finishCheck(id, card.expected, foundText, firstLines, failures, unknowns, details, getHowToFix(id), []),
+    ...finishCheck(id, card.expected, foundText, firstLines, failures, unknowns, details, getHowToFix(id)),
     findings,
   };
 }
@@ -2176,18 +2019,12 @@ function checkReferenceLinks(extracted, referencesHeading, lookup) {
     applicableParagraphs: checkedCount,
     details: missingItems,
     howToFix: findings.length > 0 || missingItems.length > 0 ? getHowToFix(id) : [],
-    resources: [],
     missingItems,
     missingItemsLabel: card.itemsLabel,
     findings,
   };
 }
 
-// ─── Heading checks (numbered section headings) ──────────────────────────────
-
-// Minor words that may stay lowercase in Title Case (except as the first word).
-// True when every major word in the heading text starts with a capital letter.
-// Numbered content headings (excludes the References heading and any heading after it).
 // listMode ("body" | "referenceList") applies only when the Pasted text has no
 // Reference list heading. When it does apply, the student has said what the
 // Pasted text is, so the References page Rule (and, for a bare Reference list,
@@ -2283,6 +2120,7 @@ module.exports = {
   checkCitationPageFormat,
   checkCitationInPress,
   checkCitationMultipleSources,
+  checkCitationAlphabeticalOrder,
   checkCitationYearSuffixes,
   checkReferenceAbbreviationConvention,
   checkReferencePublisherLocation,

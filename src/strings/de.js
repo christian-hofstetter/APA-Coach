@@ -15,9 +15,8 @@
 //             Line kinds: "body" (Fließtext), "ref" (Literaturangabe),
 //             "divider", "missing". Inline marks: *kursiv*, [[Zitation]],
 //             [[!markierte Zitation]], ==markierter Text==.
-//   card      optional German card text the Rule reads instead of its old
-//             English expected/found sentences (fields are Rule-specific until
-//             every Rule is ported; see "unconverted-markup")
+//   card      the Rule card's German text: `expected` plus the Rule's own
+//             found sentences (foundPass, foundFail, …; see "unconverted-markup")
 //   findings  the text of the Rule's Findings (the highlights in the Annotated
 //             view), one entry per kind of mistake the Rule flags:
 //               findings: { <kind>: { message, howToFix, example } }
@@ -171,10 +170,16 @@ const rules = {
     name: "Zitationen im Text",
     category: "citations",
     howToFix: [
-        "Add an in-text citation every time you use information from a source.",
-        "Parenthetical format: place (Author, Year) at the end of the sentence before the period.",
-        "Narrative format: use Author (Year) at the start of the sentence.",
+        "Belege jede Stelle, an der du Inhalte aus einer Quelle verwendest, mit einer Zitation im Text.",
+        "In Klammern: (Nachname, Jahr) am Satzende vor dem Punkt, z. B. (Walker, 2017).",
+        "Im Satz: Nachname (Jahr), z. B. „Walker (2017) zeigt, dass …“.",
     ],
+    card: {
+      expected: "Jede Quelle, die du verwendest, ist im Text zitiert: (Nachname, Jahr) oder Nachname (Jahr).",
+      foundPass: (count) => (count === 1 ? "1 Zitation im Text gefunden." : `${count} Zitationen im Text gefunden.`),
+      foundFail: "Im Fließtext wurde keine Zitation gefunden. Wenn du Quellen verwendet hast, belege sie mit (Nachname, Jahr).",
+      foundTooShort: "Der Fließtext ist zu wenig, um Zitationen zu prüfen.",
+    },
     example: {
       label: "Belege jede Quelle, die du verwendest, im Text:",
       wrong: { tag: "✗ Ohne Zitation", lines: [{ kind: "body", highlighted: true, text: "Schlafentzug beeinträchtigt die kognitive Leistung deutlich." }] },
@@ -593,19 +598,62 @@ const rules = {
     name: "Überschrift des Literaturverzeichnisses",
     category: "references",
     howToFix: [
-        "Add a new page at the end of the document titled 'References'.",
-        "Center the word 'References' at the top of the page.",
-        "Use a hanging indent for each reference entry.",
+        "Setze das Literaturverzeichnis ans Ende der Arbeit, unter die Überschrift „Literaturverzeichnis“ (auch „Literatur“ oder „Referenzen“).",
+        "Führe darunter jede Quelle auf, die du im Text zitierst.",
+        "Hinweis: Fügst du nur einen Abschnitt ohne Literaturverzeichnis ein, wähle beim Einfügen „Fließtext“.",
     ],
+    card: {
+      expected: "Am Ende der Arbeit steht das Literaturverzeichnis unter der Überschrift „Literaturverzeichnis“, „Literatur“ oder „Referenzen“.",
+      foundPass: "Die Überschrift des Literaturverzeichnisses wurde gefunden.",
+      foundMissingHeading: "Am Ende stehen Literaturangaben, aber ohne die Überschrift „Literaturverzeichnis“.",
+      foundFail: "Kein Literaturverzeichnis gefunden.",
+    },
+    findings: {
+      "missing-heading": {
+        message: "Hier beginnen die Literaturangaben, aber darüber fehlt die Überschrift „Literaturverzeichnis“.",
+        howToFix: "Setze in die Zeile darüber die Überschrift „Literaturverzeichnis“.",
+        example: "Literaturverzeichnis",
+      },
+    },
   },
   "reference-completeness": {
     name: "Vollständigkeit der Literaturangaben",
     category: "references",
     howToFix: [
-        "If any entries are bare URLs: replace each URL-only line with a full APA reference. A complete reference includes the author's last name and initials, publication year in parentheses, title of the work, and the URL or DOI.",
-        "Example: Smith, J. A. (2023). Title of article. Site Name. https://www.example.com/article",
-        "If an entry looks split across two paragraphs, merge it back into a single reference entry.",
+        "Jede Literaturangabe enthält Autorin oder Autor, Jahr, Titel und Quelle – eine URL allein genügt nicht.",
+        "Ersetze eine URL ohne Angaben durch eine vollständige Literaturangabe: Weber, D. (2021). Titel der Seite. Name der Website. https://www.beispiel.de/seite",
+        "Steht eine Literaturangabe auf mehreren Zeilen, entferne in Word den Zeilenumbruch, sodass sie ein Absatz ist.",
     ],
+    card: {
+      expected: "Jede Literaturangabe ist ein vollständiger Absatz mit Autorin oder Autor, Jahr, Titel und Quelle – keine URL allein und kein Bruchstück.",
+      foundPass: "Die Literaturangaben scheinen vollständig zu sein.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Stelle im Literaturverzeichnis scheint unvollständig zu sein."
+          : `${count} Stellen im Literaturverzeichnis scheinen unvollständig zu sein.`,
+    },
+    findings: {
+      "no-entries": {
+        message: "Unter dieser Überschrift stehen keine Literaturangaben.",
+        howToFix: "Füge das Literaturverzeichnis unter der Überschrift mit ein.",
+        example: "Müller, A. (2020). Schlaf und Gedächtnis. Hogrefe.",
+      },
+      "bare-url": {
+        message: "Hier steht nur eine URL. Eine Literaturangabe braucht auch Autorin oder Autor, Jahr und Titel.",
+        howToFix: "Ergänze Autorin oder Autor, Jahr, Titel und Name der Website vor der URL – oder hänge die URL an die Literaturangabe darüber an, falls sie dazugehört.",
+        example: (text) => `Weber, D. (2021). Titel der Seite. Name der Website. ${text}`,
+      },
+      "split-entry": {
+        message: "Diese Zeile scheint die Fortsetzung der Literaturangabe darüber zu sein.",
+        howToFix: "Entferne den Zeilenumbruch davor, sodass die Literaturangabe ein Absatz ist.",
+        example: "Müller, A. (2020). Schlaf und Gedächtnis. Zeitschrift für Psychologie, 12(3), 45–67.",
+      },
+      fragment: {
+        message: "Diese Literaturangabe ist sehr kurz und scheint unvollständig zu sein.",
+        howToFix: "Ergänze die fehlenden Angaben: Autorin oder Autor, Jahr, Titel und Quelle.",
+        example: "Müller, A. (2020). Schlaf und Gedächtnis. Hogrefe.",
+      },
+    },
   },
   "reference-list-alphabetical-order": {
     name: "Alphabetische Reihenfolge",
@@ -799,28 +847,59 @@ const rules = {
     name: "Band, Heft und Seiten",
     category: "references",
     howToFix: [
-        "Check for the volume, issue, and page numbers for each article.",
-        "If an article has a volume, issue, and pages: Journal Title, 11(1), 99–110.",
-        "If an article does not have an issue number: Journal Title, 11, 99–110.",
-        "If an article has an article number instead of pages: Journal Title, 11(1), Article e0306639.",
-        "Journal page ranges do not use \"p.\" or \"pp.\" — write the page range directly: 45–67, not pp. 45–67.",
-        "If there is an issue number, write volume and issue with no space: 15(3) not 15 (3).",
-        "Use an en dash (–) for page ranges, not a hyphen (-).",
+        "Bei Zeitschriftenartikeln folgen auf den Namen der Zeitschrift Jahrgang, Heft und Seiten: Diagnostica, 61(4), 222–235.",
+        "Ohne Heftnummer: Diagnostica, 61, 222–235.",
+        "Mit Artikelnummer statt Seiten: PLOS ONE, 19(7), Artikel e0306639.",
+        "Vor den Seiten eines Zeitschriftenartikels steht kein „S.“ oder „pp.“: 222–235, nicht S. 222–235.",
+        "Zwischen Jahrgang und Heft steht kein Leerzeichen: 61(4), nicht 61 (4).",
+        "Hinweis: Bei Buchkapiteln steht „S.“ vor den Seiten, in Klammern nach dem Buchtitel: (2. Aufl., S. 3–25).",
     ],
+    card: {
+      expected: "Zeitschriftenartikel geben Jahrgang, Heft und Seiten so an: Diagnostica, 61(4), 222–235 – ohne „S.“ und ohne Leerzeichen vor dem Heft.",
+      foundNone: "Keine Literaturangaben gefunden.",
+      foundNoArticles: "Kein Zeitschriftenartikel im Literaturverzeichnis erkannt.",
+      foundFail: (count) =>
+        count === 1
+          ? "Bei 1 Zeitschriftenartikel sind Jahrgang, Heft oder Seiten falsch geschrieben."
+          : `Bei ${count} Zeitschriftenartikeln sind Jahrgang, Heft oder Seiten falsch geschrieben.`,
+      foundPass: "Jahrgang, Heft und Seiten der Zeitschriftenartikel sind richtig geschrieben.",
+    },
+    findings: {
+      "page-prefix": {
+        message: (text) => `Vor den Seiten eines Zeitschriftenartikels steht kein „${text}“.`,
+        howToFix: "Lösche das Kürzel; die Seitenzahlen folgen direkt nach dem Komma.",
+        example: "Diagnostica, 61(4), 222–235.",
+      },
+      "space-before-issue": {
+        message: "Zwischen Jahrgang und Heft steht kein Leerzeichen.",
+        howToFix: "Schreibe das Heft in Klammern direkt hinter den Jahrgang.",
+        example: (text) => text.replace(/\s+/gu, ""),
+      },
+    },
   },
   "reference-doi-or-url": {
     name: "DOI oder URL vorhanden",
     category: "references",
     howToFix: [
-        "For each reference listed, find and add its DOI or URL.",
-        "DOI format: https://doi.org/10.xxxx/xxxxx — find it on the article's page or via doi.org.",
-        "If no DOI exists, add the URL of the publisher's page or database where you accessed the source.",
-        "Note: some older books and sources do not have a DOI or URL — those may be flagged incorrectly.",
+        "Hat ein Zeitschriftenartikel eine DOI, steht sie am Ende der Literaturangabe als Link: https://doi.org/10.1026/0012-1924/a000153",
+        "Die DOI findest du auf der ersten Seite des Artikels, auf der Seite der Zeitschrift oder unter https://search.crossref.org.",
+        "Hinweis: Ältere Artikel haben oft keine DOI. Dann bleibt die Literaturangabe ohne DOI; Bücher und Buchkapitel brauchen keine.",
     ],
-    example: {
-      label: "Jede Literaturangabe sollte eine DOI oder URL enthalten:",
-      wrong: { tag: "✗ Ohne DOI/URL", lines: [{ kind: "ref", highlighted: true, text: "Müller, J. A. (2023). *Buchtitel.* Verlag." }] },
-      right: { tag: "✓ Mit DOI", lines: [{ kind: "ref", text: "Müller, J. A. (2023). *Buchtitel.* Verlag. https://doi.org/10.xxxx/xxxxx" }] },
+    card: {
+      expected: "Zeitschriftenartikel mit DOI geben sie am Ende als https://doi.org/… an. Bücher und Buchkapitel brauchen keine DOI.",
+      foundPass: "Alle Zeitschriftenartikel haben eine DOI oder URL.",
+      foundNoArticles: "Kein Zeitschriftenartikel im Literaturverzeichnis erkannt – Bücher und Buchkapitel brauchen keine DOI.",
+      foundReview: (count) =>
+        count === 1
+          ? "1 Zeitschriftenartikel hat keine DOI oder URL – prüfe, ob er eine DOI hat."
+          : `${count} Zeitschriftenartikel haben keine DOI oder URL – prüfe, ob sie eine DOI haben.`,
+    },
+    findings: {
+      "journal-without-doi": {
+        message: "Dieser Zeitschriftenartikel hat keine DOI. Die meisten Artikel seit etwa 2000 haben eine.",
+        howToFix: "Suche die DOI des Artikels und setze sie als https://doi.org/… ans Ende. Hat er keine, ist die Angabe so richtig.",
+        example: (text) => `${text}. https://doi.org/10.1026/0012-1924/a000153`,
+      },
     },
   },
   "reference-doi-format": {
