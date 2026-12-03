@@ -5,6 +5,7 @@ const {
   PARTICLE_SURNAME,
   AUTHOR_AND,
   STARTS_WITH_PARTICLE_RE,
+  normalizeNoDate,
 } = require("./nameTokens");
 
 const BARE_URL_ISSUE = "One or more entries appear to be bare URLs with no author, title, or year. APA references must include the author, publication year, title, and source — a URL alone is not a complete reference.";
@@ -441,7 +442,7 @@ function getReferenceEntryParagraphs(paragraphs, referencesHeading) {
 const BARE_YEAR_FALLBACK_RE = /\b((?:19|20)\d{2})\b(?=\s*\.(?:\s|$))/;
 
 function looksLikeReferenceEntryStart(paragraph) {
-  return /\((\d{4}[a-z]?|n\.d\.)[,)]/i.test(paragraph.text) || BARE_YEAR_FALLBACK_RE.test(paragraph.text);
+  return /\((\d{4}[a-z]?|n\.\s?d\.)[,)]/i.test(paragraph.text) || BARE_YEAR_FALLBACK_RE.test(paragraph.text);
 }
 
 function extractReferenceKey(text) {
@@ -449,9 +450,9 @@ function extractReferenceKey(text) {
   // that fails — never as a general scan (see BARE_YEAR_FALLBACK_RE above). This
   // recovers a match key for entries missing the required parentheses, while the
   // separate "Reference year format" check still flags the missing parentheses.
-  const yearMatch = text.match(/\((\d{4}[a-z]?|n\.d\.)[,)]/) || text.match(BARE_YEAR_FALLBACK_RE);
+  const yearMatch = text.match(/\((\d{4}[a-z]?|n\.\s?d\.)[,)]/) || text.match(BARE_YEAR_FALLBACK_RE);
   if (!yearMatch) return null;
-  const year = yearMatch[1];
+  const year = normalizeNoDate(yearMatch[1]);
   const rawBefore = text.substring(0, yearMatch.index).trim(); // keep periods for glued match
   const beforeYear = rawBefore.replace(/\.\s*$/, "").trim();
   const commaIdx = beforeYear.indexOf(",");
@@ -489,10 +490,10 @@ function parseReferenceEntry(paragraph) {
 
   if (!text) return result;
 
-  const yearMatch = text.match(/\((\d{4}[a-z]?|n\.d\.)(?:,\s*[^)]+)?\)/);
+  const yearMatch = text.match(/\((\d{4}[a-z]?|n\.\s?d\.)(?:,\s*[^)]+)?\)/);
   if (!yearMatch) return result;
 
-  result.year = yearMatch[1];
+  result.year = normalizeNoDate(yearMatch[1]);
 
   const beforeYear = text.slice(0, yearMatch.index).trim().replace(/[,;\s]+$/, "").trim();
   if (beforeYear) result.authorsRaw = beforeYear;
@@ -587,9 +588,9 @@ function classifyReferenceKind(parsed) {
 // deduped) and the per-parenthetical / per-paragraph checks that need the
 // segment's own text preserved (alphabetical order, title-format consistency).
 function parseCitationSegment(segTrimmed) {
-  const yearM = segTrimmed.match(/\b(\d{4}[a-z]?)\b/) || segTrimmed.match(/(n\.d\.)/);
+  const yearM = segTrimmed.match(/\b(\d{4}[a-z]?)\b/) || segTrimmed.match(/(n\.\s?d\.)/);
   if (!yearM) return null;
-  const year = yearM[1];
+  const year = normalizeNoDate(yearM[1]);
   // Extract everything before the year as the author/title portion
   const beforeYear = segTrimmed.slice(0, yearM.index).replace(/[,\s]+$/, "").trim();
   if (!beforeYear) return null;
@@ -600,7 +601,7 @@ function parseCitationSegment(segTrimmed) {
   // For multi-author paren citations, take only the first author.
   // Split on "&"/"and" first (handles 2-author), then on the first comma
   // (handles 3+ authors like "A, B, & C" emitted by Word's references feature).
-  const firstAuthorChunk = withoutEtAl.split(/\s*&\s*|\s+and\s+/i)[0].trim();
+  const firstAuthorChunk = withoutEtAl.split(/\s*&\s*|\s+(?:and|und)\s+/i)[0].trim();
   const lastName = firstAuthorChunk.split(",")[0].trim() || firstAuthorChunk || withoutEtAl;
   return { lastName, year, source: segTrimmed };
 }
@@ -621,7 +622,7 @@ function extractInlineCitationKeys(bodyText) {
   let m;
   while ((m = parenRe.exec(bodyText)) !== null) {
     const content = m[1];
-    if (!/\d{4}|n\.d\./.test(content)) continue;
+    if (!/\d{4}|n\.\s?d\./.test(content)) continue;
     if (/\bpersonal\s+communication\b/i.test(content)) continue;
     if (/\bas\s+cited\s+in\b/i.test(content)) continue;
     const segments = content.split(";");
@@ -654,7 +655,7 @@ function extractInlineCitationKeys(bodyText) {
 function isReferenceCited(key, bodyText, citationKeys) {
   const { lastName, year } = key;
   const escaped = lastName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const yearPat = year === "n.d." ? "n\\.d\\." : year.replace(/[a-z]$/, "") + "[a-z]?";
+  const yearPat = year === "n.d." ? "n\\.\\s?d\\." : year.replace(/[a-z]$/, "") + "[a-z]?";
   const strict = new RegExp(`(?<![a-zA-Z])${escaped}(?:\\s+et\\s+al\\.?)?[^\\n.]{0,40}${yearPat}`, "i");
   if (strict.test(bodyText)) return true;
   // Fallback: name and year appear within 100 chars (catches typos like "toGrandNode(2020)")
@@ -1156,7 +1157,7 @@ function checkCitationTitleFormat(extracted, referencesHeading) {
     let m;
     while ((m = parenRe.exec(text)) !== null) {
       const inner = m[1];
-      if (!/\d{4}|n\.d\./.test(inner)) continue;
+      if (!/\d{4}|n\.\s?d\./.test(inner)) continue;
       if (/\bpersonal\s+communication\b/i.test(inner)) continue;
       if (/\bas\s+cited\s+in\b/i.test(inner)) continue;
 
@@ -1631,7 +1632,7 @@ function checkReferenceYear(extracted, referencesHeading) {
   let missingPeriodCount = 0;
 
   for (const p of entryParagraphs) {
-    const yearM = p.text.match(/\((\d{4}[a-z]?|n\.d\.)(?:,\s*[^)]+)?\)/);
+    const yearM = p.text.match(/\((\d{4}[a-z]?|n\.\s?d\.)(?:,\s*[^)]+)?\)/);
     if (!yearM) {
       const bareYearM = p.text.match(BARE_YEAR_FALLBACK_RE);
       if (bareYearM) {
@@ -2178,7 +2179,7 @@ function checkCitationAmpersandUsage(extracted, referencesHeading) {
   let m;
   while ((m = parenAndRe.exec(bodyText)) !== null) {
     const inner = m[1];
-    if (!/\b\d{4}[a-z]?\b|n\.d\./.test(inner)) continue;
+    if (!/\b\d{4}[a-z]?\b|n\.\s?d\./.test(inner)) continue;
     if (/\bpersonal\s+communication\b/i.test(inner)) continue;
     if (/\band\s+[A-Z]/i.test(inner)) {
       const preview = m[0].length > 60 ? m[0].slice(0, 60) + "…)" : m[0];
@@ -2187,7 +2188,7 @@ function checkCitationAmpersandUsage(extracted, referencesHeading) {
   }
 
   // Wrong: "&" in narrative before (Year) — Author & Author (YYYY)
-  const narrativeAmpRe = /([A-Z][a-zA-Z'-]+)\s+&\s+([A-Z][a-zA-Z'-]+)\s+\((?:\d{4}[a-z]?|n\.d\.)/g;
+  const narrativeAmpRe = /([A-Z][a-zA-Z'-]+)\s+&\s+([A-Z][a-zA-Z'-]+)\s+\((?:\d{4}[a-z]?|n\.\s?d\.)/g;
   while ((m = narrativeAmpRe.exec(bodyText)) !== null) {
     const preview = bodyText.slice(m.index, m.index + 60) + (m[0].length > 60 ? "…" : "");
     issues.push({ type: "amp-in-narrative", preview });
@@ -2237,7 +2238,7 @@ function checkCitationEtAl(extracted, referencesHeading) {
     let m;
     while ((m = re.exec(bodyText)) !== null) {
       const context = bodyText.slice(Math.max(0, m.index - 20), m.index + m[0].length + 20);
-      if (/\d{4}|n\.d\./.test(context)) {
+      if (/\d{4}|n\.\s?d\./.test(context)) {
         issues.push(`${label} — found near: "…${context.trim()}…"`);
       }
     }
@@ -2273,7 +2274,7 @@ function checkCitationComma(extracted, referencesHeading) {
   let m;
   while ((m = parenRe.exec(bodyText)) !== null) {
     const content = m[1].trim();
-    if (!/\d{4}|n\.d\./.test(content)) continue;
+    if (!/\d{4}|n\.\s?d\./.test(content)) continue;
     if (/\bpersonal\s+communication\b/i.test(content)) continue;
     if (/\bas\s+cited\s+in\b/i.test(content)) continue;
 
@@ -2373,7 +2374,7 @@ function checkCitationPageFormat(extracted, referencesHeading) {
   let m;
   while ((m = parenRe.exec(bodyText)) !== null) {
     const inner = m[1];
-    if (!/\b\d{4}[a-z]?\b|n\.d\./.test(inner)) continue;
+    if (!/\b\d{4}[a-z]?\b|n\.\s?d\./.test(inner)) continue;
     if (/\bpgs?\.\s*\d/i.test(inner)) {
       const preview = m[0].length > 70 ? m[0].slice(0, 70) + "…)" : m[0];
       issues.push(`Use "p." or "pp." not "pg."/"pgs.": "${preview}"`);
@@ -2410,10 +2411,11 @@ function checkCitationMultipleSources(extracted, referencesHeading) {
   let m;
   while ((m = parenRe.exec(bodyText)) !== null) {
     const inner = m[1];
-    if (!/\b\d{4}[a-z]?\b|n\.d\./.test(inner)) continue;
+    if (!/\b\d{4}[a-z]?\b|n\.\s?d\./.test(inner)) continue;
     if (/\bpersonal\s+communication\b/i.test(inner)) continue;
     // If there's a year followed by comma+space+capital letter (suggests another author, not page/issue)
-    if (/\d{4}[a-z]?,\s+[A-Z]/.test(inner) && !inner.includes(";")) {
+    // A German page reference („2020, S. 12") is not another author.
+    if (/\d{4}[a-z]?,\s+(?!S\.\s*\d)\p{Lu}/u.test(inner) && !inner.includes(";")) {
       const preview = m[0].length > 80 ? m[0].slice(0, 80) + "…)" : m[0];
       issues.push(`Use ";" to separate multiple citations: "${preview}"`);
     }
@@ -2454,7 +2456,7 @@ function checkCitationAlphabeticalOrder(extracted, referencesHeading) {
   let m;
   while ((m = parenRe.exec(bodyText)) !== null) {
     const inner = m[1];
-    if (!/\d{4}|n\.d\./.test(inner)) continue;
+    if (!/\d{4}|n\.\s?d\./.test(inner)) continue;
     if (/\bpersonal\s+communication\b/i.test(inner)) continue;
     if (/\bas\s+cited\s+in\b/i.test(inner)) continue;
 

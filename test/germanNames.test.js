@@ -48,6 +48,29 @@ test("narrative citations of umlaut and particle names match their Reference ent
   assert.deepEqual(ruleResult(text, "Uncited references").details, []);
 });
 
+test("parenthetical citations with „und“ and particles match their Reference entries", () => {
+  const text = pasted("Das ist belegt (Müller und Schäfer, 2020; Özdemir, 2019; von Goethe, 1810).", GERMAN_REFERENCES);
+  assert.deepEqual(ruleResult(text, "Unmatched citations").details, []);
+  assert.deepEqual(ruleResult(text, "Uncited references").details, []);
+});
+
+test("a narrative citation joined with „und“ is recognised as a citation", () => {
+  const unmatched = ruleResult(pasted("Müller und Schäfer (2020) zeigen das.", [UNRELATED_REFERENCE]), "Unmatched citations");
+  assert.deepEqual(unmatched.details, ['No reference found for: "Müller (2020)"']);
+});
+
+test("a page given with „S.“ is not mistaken for a second source", () => {
+  const text = pasted("Das ist belegt (Müller & Schäfer, 2020, S. 12).", GERMAN_REFERENCES.slice(0, 1));
+  assert.deepEqual(ruleResult(text, "Citation multiple sources").details, []);
+});
+
+test("„n. d.“ citations match a Reference entry without a date", () => {
+  const reference = "Özdemir, A. (n. d.). Eine Webseite. Hogrefe. https://example.org/seite";
+  const text = pasted("Das ist belegt (Özdemir, n. d.).", [reference]);
+  assert.deepEqual(ruleResult(text, "Unmatched citations").details, []);
+  assert.deepEqual(ruleResult(text, "Uncited references").details, []);
+});
+
 test("authors with umlauts and particles pass the Reference authors Rule", () => {
   const authors = ruleResult(pasted("Text.", GERMAN_REFERENCES), "Reference authors");
   assert.deepEqual(authors.details, []);
