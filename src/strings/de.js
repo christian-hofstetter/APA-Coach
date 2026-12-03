@@ -233,19 +233,72 @@ const rules = {
     name: "Zitationen ohne Datum („n. d.“)",
     category: "citations",
     howToFix: [
-        "When a source has no date, write \"n.d.\" — lowercase, with a period after each letter.",
-        "Do not write \"N.D.\", \"n.d\", \"nd\", or \"no date\".",
-        "Example: (Smith, n.d.) or Smith (n.d.).",
+        "Hat eine Quelle kein Datum, schreibst du „n. d.“ – klein, mit Punkt nach jedem Buchstaben und einem Leerzeichen dazwischen.",
+        "Nicht „n.d.“, „N.D.“, „o. J.“ oder „no date“.",
+        "Beispiel: (American Psychological Association, n. d.) oder Deutsches Jugendinstitut (n. d.).",
     ],
+    card: {
+      expected: "Quellen ohne Datum werden mit „n. d.“ zitiert.",
+      foundPass: "„n. d.“ steht in allen Zitationen richtig.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Zitation schreibt „n. d.“ anders."
+          : `${count} Zitationen schreiben „n. d.“ anders.`,
+    },
+    findings: {
+      "wrong-form": {
+        message: (text) => `Ohne Datum schreibst du „n. d.“, nicht „${text}“.`,
+        howToFix: "Ersetze die Angabe durch „n. d.“ (mit Leerzeichen).",
+        example: "n. d.",
+      },
+    },
   },
   "citation-page-format": {
     name: "Seitenangaben in Zitationen",
     category: "citations",
     howToFix: [
-        "Use \"p.\" for a single page and \"pp.\" for a page range in citations.",
-        "Do not use \"pg.\" or \"pgs.\" — these are not APA format.",
-        "Example: (Smith, 2020, p. 45) or (Smith, 2020, pp. 45–47).",
+        "Seitenangaben in Zitationen beginnen mit „S.“ – für eine Seite und für einen Seitenbereich.",
+        "Nicht „p.“, „pp.“, „pg.“ oder „Seite“.",
+        "Beispiel: (Markos, 1999, S. 149) oder Mietzel (1975, S. 251–252).",
     ],
+    card: {
+      expected: "Seitenangaben in Zitationen stehen mit „S.“: (Markos, 1999, S. 149).",
+      foundPass: "Alle Seitenangaben in Zitationen verwenden „S.“.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Seitenangabe verwendet nicht „S.“."
+          : `${count} Seitenangaben verwenden nicht „S.“.`,
+    },
+    findings: {
+      "page-prefix": {
+        message: (text) => `In deutschen Zitationen steht „S.“ vor der Seitenzahl, nicht „${text}“.`,
+        howToFix: "Ersetze die Abkürzung durch „S.“.",
+        example: "S.",
+      },
+    },
+  },
+  "citation-in-press": {
+    name: "Noch nicht erschienene Quellen („in Druck“)",
+    category: "citations",
+    howToFix: [
+        "Ist eine Arbeit angenommen, aber noch nicht erschienen, steht statt der Jahreszahl „in Druck“: (Schäfer, in Druck) oder Özdemir (in Druck).",
+        "Nicht „in press“, „im Druck“ oder „In Druck“.",
+    ],
+    card: {
+      expected: "Noch nicht erschienene Quellen werden mit „in Druck“ zitiert.",
+      foundPass: "„in Druck“ steht in allen Zitationen richtig.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Zitation schreibt „in Druck“ anders."
+          : `${count} Zitationen schreiben „in Druck“ anders.`,
+    },
+    findings: {
+      "wrong-form": {
+        message: (text) => `Noch nicht erschienene Arbeiten zitierst du mit „in Druck“, nicht „${text}“.`,
+        howToFix: "Ersetze die Angabe durch „in Druck“.",
+        example: "in Druck",
+      },
+    },
   },
   "citation-multiple-sources": {
     name: "Mehrere Quellen in einer Zitation",

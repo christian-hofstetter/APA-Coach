@@ -2160,86 +2160,72 @@ function checkCitationComma(extracted, referencesHeading) {
   };
 }
 
+// Any spelling of "no date" inside parentheses: „n. d.", "n.d.", "N.D.", "n.d",
+// „o. J.", "no date", „ohne Jahr". Initials such as „N. D. Huber" are excluded.
+const NO_DATE_FORM_RE = /(?<![\p{L}.])(?:[nN]\.\s?[dD]\.?|o\.\s?J\.?|no\s+date|ohne\s+(?:Jahr|Datum))(?![\p{L}.])(?!\s*\p{Lu})/gu;
+
+// No date is written „n. d." (ADR 0004).
 function checkCitationNoDate(extracted, referencesHeading) {
   const id = "citation-no-date";
-  const expected = 'Write "n.d." — lowercase with periods after each letter — when a source has no date.';
-  const bodyText = getBodyText(extracted, referencesHeading);
-  const issues = [];
+  const findings = [];
+  let applicable = 0;
 
-  // Wrong forms of n.d. near a citation context (inside parens)
-  const badNdForms = [
-    { re: /\bN\.D\.\b/g, label: 'Write "n.d." (lowercase) not "N.D."' },
-    { re: /\bn\.d\b(?!\.)/g, label: 'Write "n.d." with a period after "d"' },
-    { re: /\bno\s+date\b/gi, label: 'Write "n.d." not "no date" in a citation' },
-    { re: /\bn\.?\s*d\b(?!\.)/g, label: 'Write "n.d." — both letters need periods' },
-  ];
-
-  for (const { re, label } of badNdForms) {
-    let m;
-    while ((m = re.exec(bodyText)) !== null) {
-      // Only flag when inside or near a parenthetical citation context
-      const surrounding = bodyText.slice(Math.max(0, m.index - 30), m.index + m[0].length + 30);
-      if (/[()]/.test(surrounding)) {
-        const preview = surrounding.trim().replace(/\s+/g, " ");
-        issues.push(`${label}: "…${preview}…"`);
+  for (const p of getBodyParagraphs(extracted, referencesHeading)) {
+    for (const paren of p.text.matchAll(/\(([^()]{1,300})\)/g)) {
+      for (const match of paren[1].matchAll(NO_DATE_FORM_RE)) {
+        applicable += 1;
+        if (match[0] === "n. d.") continue;
+        findings.push(findingInParagraph(id, "wrong-form", p, paren.index + 1 + match.index, match[0].length));
       }
     }
   }
 
-  if (issues.length === 0) {
-    return {
-      id, status: "pass", passed: true, expected, expectedText: expected,
-      foundText: '"n.d." formatting appears correct.',
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "n.d. OK", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
-    };
-  }
-
-  return {
-    id, status: "fail", passed: false, expected, expectedText: expected,
-    foundText: `${issues.length} instance${issues.length === 1 ? "" : "s"} of incorrectly formatted "n.d." detected.`,
-    applicable: issues.length, checked: issues.length, matched: 0,
-    failed: issues.length, unknown: 0, found: `${issues.length} n.d. issue(s)`,
-    applicableParagraphs: 0, details: issues,
-    howToFix: getHowToFix(id), resources: [APA_IN_TEXT_FORMAT_RESOURCE],
-  };
+  return citationRuleResult(id, findings, applicable);
 }
 
+// A page prefix other than „S." before a page number: "p.", "pp.", "pg.",
+// "pgs.", „Seite(n)".
+const WRONG_PAGE_PREFIX_RE = /(?<!\p{L})(?:pp?\.|pgs?\.|Seiten?)(?=\s*\d)/gu;
+
+// Page references in citations use „S." (GZ, HD).
 function checkCitationPageFormat(extracted, referencesHeading) {
   const id = "citation-page-format";
-  const expected = 'APA uses "p." for single page and "pp." for a page range in citations — not "pg.", "pgs.", etc.';
-  const bodyText = getBodyText(extracted, referencesHeading);
-  const issues = [];
+  const findings = [];
+  let applicable = 0;
 
-  // Scan inside parenthetical citation context for wrong page prefix
-  const parenRe = /\(([^()]{2,200})\)/g;
-  let m;
-  while ((m = parenRe.exec(bodyText)) !== null) {
-    const inner = m[1];
-    if (!/\b\d{4}[a-z]?\b|n\.\s?d\./.test(inner)) continue;
-    if (/\bpgs?\.\s*\d/i.test(inner)) {
-      const preview = m[0].length > 70 ? m[0].slice(0, 70) + "…)" : m[0];
-      issues.push(`Use "p." or "pp." not "pg."/"pgs.": "${preview}"`);
+  for (const p of getBodyParagraphs(extracted, referencesHeading)) {
+    for (const citation of parentheticalCitations(p)) {
+      applicable += 1;
+      for (const match of citation.inner.matchAll(WRONG_PAGE_PREFIX_RE)) {
+        findings.push(findingInParagraph(id, "page-prefix", p, citation.index + 1 + match.index, match[0].length));
+      }
     }
   }
 
-  if (issues.length === 0) {
-    return {
-      id, status: "pass", passed: true, expected, expectedText: expected,
-      foundText: "Citation page number formatting appears correct.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "Citation page format OK", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
-    };
+  return citationRuleResult(id, findings, applicable);
+}
+
+// "in press" in any spelling, at the start of a parenthesis or after a comma:
+// „(Schäfer, in Druck)", „Özdemir (in Druck)".
+const IN_PRESS_RE = /(?<=^\s*|,\s*)(?<![\p{L}])[iI][nm]\s+(?:Druck|druck|press|Press)(?!\p{L})/gu;
+
+// Works not yet published are cited „in Druck" (ADR 0004; HD, BA).
+function checkCitationInPress(extracted, referencesHeading) {
+  const id = "citation-in-press";
+  const findings = [];
+  let applicable = 0;
+
+  for (const p of getBodyParagraphs(extracted, referencesHeading)) {
+    for (const paren of p.text.matchAll(/\(([^()]{1,300})\)/g)) {
+      for (const match of paren[1].matchAll(IN_PRESS_RE)) {
+        applicable += 1;
+        if (match[0] === "in Druck") continue;
+        findings.push(findingInParagraph(id, "wrong-form", p, paren.index + 1 + match.index, match[0].length));
+      }
+    }
   }
 
-  return {
-    id, status: "fail", passed: false, expected, expectedText: expected,
-    foundText: `${issues.length} citation${issues.length === 1 ? "" : "s"} appear to use an incorrect page prefix.`,
-    applicable: issues.length, checked: issues.length, matched: 0,
-    failed: issues.length, unknown: 0, found: `${issues.length} page format issue(s)`,
-    applicableParagraphs: 0, details: issues,
-    howToFix: getHowToFix(id), resources: [APA_IN_TEXT_FORMAT_RESOURCE],
-  };
+  return citationRuleResult(id, findings, applicable);
 }
 
 function checkCitationMultipleSources(extracted, referencesHeading) {
@@ -2489,6 +2475,7 @@ function checkApaFormatting(extracted, { listMode } = {}) {
     checkCitationComma(extracted, referencesHeading),
     checkCitationNoDate(extracted, referencesHeading),
     checkCitationPageFormat(extracted, referencesHeading),
+    checkCitationInPress(extracted, referencesHeading),
     checkCitationMultipleSources(extracted, referencesHeading),
     checkCitationAlphabeticalOrder(extracted, referencesHeading),
     checkCitationYearSuffixes(extracted, referencesHeading),
@@ -2550,6 +2537,7 @@ module.exports = {
   checkCitationComma,
   checkCitationNoDate,
   checkCitationPageFormat,
+  checkCitationInPress,
   checkCitationMultipleSources,
   checkCitationYearSuffixes,
 };

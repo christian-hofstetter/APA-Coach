@@ -111,3 +111,85 @@ test("a malformed „et. al.“ is a Finding at exactly that span", () => {
   const finding = assertOneFinding(text, "citation-et-al", "malformed", "et. al.");
   assert.equal(finding.example, "et al.");
 });
+
+// ─── Page references with „S.“ ──────────────────────────────────────────────
+
+const PAGE_CORRECT = [
+  "… wird als „höchst heterogene Gruppe bezeichnet“ (Markos, 1999, S. 149).",
+  "Das Beispiel stammt aus dem Lehrbuch von Mietzel (1975, S. 251).",
+  "Der Wortausdruck des Schmerzes ersetzt das Schreien (Wittgenstein, 1984, S. 357).",
+].join("\n");
+
+test("page references with „S.“ give no Findings (GZ, HD)", () => {
+  assertNoFindings(PAGE_CORRECT, "citation-page-format");
+});
+
+test("English „p.“ is a Finding on the page prefix, corrected to „S.“", () => {
+  const text = PAGE_CORRECT.replace("(Markos, 1999, S. 149)", "(Markos, 1999, p. 149)");
+  const finding = assertOneFinding(text, "citation-page-format", "page-prefix", "p.");
+  assert.equal(finding.example, "S.");
+});
+
+test("English „pp.“ for a page range is a Finding, corrected to „S.“", () => {
+  const text = PAGE_CORRECT.replace("Mietzel (1975, S. 251)", "Mietzel (1975, pp. 251–252)");
+  const finding = assertOneFinding(text, "citation-page-format", "page-prefix", "pp.");
+  assert.equal(finding.example, "S.");
+});
+
+test("„Seite“ written out is a Finding, corrected to „S.“", () => {
+  const text = PAGE_CORRECT.replace("(Wittgenstein, 1984, S. 357)", "(Wittgenstein, 1984, Seite 357)");
+  assertOneFinding(text, "citation-page-format", "page-prefix", "Seite");
+});
+
+// ─── No date: „n. d.“ ───────────────────────────────────────────────────────
+
+const NO_DATE_CORRECT = [
+  "Information stellt die APA auch online zur Verfügung (American Psychological Association, n. d.).",
+  "Laut Deutsches Jugendinstitut (n. d.) ist das so.",
+].join("\n");
+
+test("„n. d.“ with a space gives no Findings", () => {
+  assertNoFindings(NO_DATE_CORRECT, "citation-no-date");
+});
+
+test("English „n.d.“ without a space is a Finding, corrected to „n. d.“", () => {
+  const text = NO_DATE_CORRECT.replace("Association, n. d.)", "Association, n.d.)");
+  const finding = assertOneFinding(text, "citation-no-date", "wrong-form", "n.d.");
+  assert.equal(finding.example, "n. d.");
+});
+
+test("„o. J.“ is a Finding, corrected to „n. d.“", () => {
+  const text = NO_DATE_CORRECT.replace("Jugendinstitut (n. d.)", "Jugendinstitut (o. J.)");
+  const finding = assertOneFinding(text, "citation-no-date", "wrong-form", "o. J.");
+  assert.equal(finding.example, "n. d.");
+});
+
+test("initials „N. D.“ in a personal communication are not a no-date form", () => {
+  assertNoFindings("Das bestätigte sie (N. D. Huber, persönliche Mitteilung, 3. März 2024).", "citation-no-date");
+});
+
+// ─── In press: „in Druck“ ───────────────────────────────────────────────────
+
+const IN_PRESS_CORRECT = [
+  "Diese Befunde sind neu (Schäfer, in Druck).",
+  "Özdemir (in Druck) bestätigt das.",
+].join("\n");
+
+test("„in Druck“ gives no Findings (HD, BA)", () => {
+  assertNoFindings(IN_PRESS_CORRECT, "citation-in-press");
+});
+
+test("English „in press“ in a citation is a Finding, corrected to „in Druck“", () => {
+  const text = IN_PRESS_CORRECT.replace("(Schäfer, in Druck)", "(Schäfer, in press)");
+  const finding = assertOneFinding(text, "citation-in-press", "wrong-form", "in press");
+  assert.equal(finding.example, "in Druck");
+});
+
+test("„im Druck“ is a Finding, corrected to „in Druck“", () => {
+  const text = IN_PRESS_CORRECT.replace("Özdemir (in Druck)", "Özdemir (im Druck)");
+  assertOneFinding(text, "citation-in-press", "wrong-form", "im Druck");
+});
+
+test("„im Druck“ in an ordinary parenthesis is not a citation", () => {
+  assertNoFindings("Das Buch (es ist gerade im Druck) erscheint bald.", "citation-in-press");
+});
