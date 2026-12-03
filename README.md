@@ -47,12 +47,13 @@ The report can be printed or saved as a PDF directly from the browser using the 
 | Uncited references | Every reference entry has a matching in-text citation |
 | Unmatched citations | Every in-text citation has a matching reference entry |
 | Reference DOI/URL | Each reference includes a visible DOI or URL |
-| Reference DOI format | DOIs use the full https://doi.org/ URL format; flags bare DOIs (10.xxxx/...) and old doi: prefix |
-| Reference forbidden phrases | References do not use non-APA phrases such as "Available at" or "accessed [date]" |
+| Reference DOI format | DOIs use the full https://doi.org/ URL format; flags „doi:", „DOI:", dx.doi.org, http://doi.org and bare DOIs (10.xxxx/...), each with the corrected link |
+| Reference forbidden phrases | Flags „Abgerufen von", "Retrieved from", "Available at" and "accessed" before or after URLs; „Abgerufen am …, von" stays allowed |
 | Reference short link | Reference URLs link to a specific page, not just a domain homepage |
-| Unapproved source | References do not use sources on [AIU's list of 145+ unapproved domains](https://careered.libguides.com/AIUS/unacceptablewebsites) |
-| Reference authors | Author names use Last, F. M. format with correct initials, spacing, and separators |
-| Reference year format | Publication year is in parentheses immediately after the author(s), followed by a period |
+| Unapproved source | References do not use websites that are not citable academic sources (upstream's list of 145+ domains, from [AIU](https://careered.libguides.com/AIUS/unacceptablewebsites): Wikipedia, essay mills, Q&A sites) |
+| Reference authors | Author names use „Nachname, Initialen" with correct initials and spacing; „, &" (with the comma, APA 7) before the last author, never „und"/"and" or "et al." |
+| Reference year format | Publication year (or German date, or „n. d.") is in parentheses immediately after the author(s), followed by a period |
+| References alphabetical order | Entries are sorted by all authors, then year, with ä = a, ö = o, ü = u, ß = ss; a particle written as part of the surname („von Goethe, J. W.") counts (Heidelberg 2020) |
 | Reference title capitalization | English titles (the entry language is detected) use sentence case; flags runs of capitalised words (Title Case) and a lowercase subtitle after a colon. German titles keep their capitalised nouns and are not checked; journal names keep their own capitalization. Italics are not checked (plain-text input) |
 | Reference punctuation | Flags incorrect page-range prefixes ("pp." not used in journal references), missing volume/issue spacing, and hyphen vs. en dash in page ranges |
 | Reference abbreviation convention | Each Reference entry's language (German or English) is detected; German entries use „Hrsg.", „Aufl." and „S.", English entries may use „Eds.", „ed." and „pp."; flags English entries that mix the two conventions within the list |

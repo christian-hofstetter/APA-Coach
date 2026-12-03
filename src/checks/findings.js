@@ -18,13 +18,15 @@
 
 const { ruleText } = require("../strings/de");
 
-function resolve(value, text) {
-  return typeof value === "function" ? value(text) : value;
+function resolve(value, text, data) {
+  return typeof value === "function" ? value(text, data) : value;
 }
 
 // paragraph: one entry of extracted.paragraphs (it carries `.start`).
 // index/length: the flagged span's position inside paragraph.text.
-function findingInParagraph(ruleId, kind, paragraph, index, length) {
+// data: optional extra values the string table functions receive as their
+// second argument, e.g. the entry an out-of-order entry belongs before.
+function findingInParagraph(ruleId, kind, paragraph, index, length, data) {
   const texts = ruleText(ruleId).findings?.[kind];
   if (!texts) throw new Error(`No Finding text for ${ruleId}/${kind} in src/strings/de.js`);
   const start = paragraph.start + index;
@@ -35,9 +37,9 @@ function findingInParagraph(ruleId, kind, paragraph, index, length) {
     start,
     end: start + length,
     text,
-    message: resolve(texts.message, text),
-    howToFix: resolve(texts.howToFix, text),
-    example: resolve(texts.example, text),
+    message: resolve(texts.message, text, data),
+    howToFix: resolve(texts.howToFix, text, data),
+    example: resolve(texts.example, text, data),
   };
 }
 
