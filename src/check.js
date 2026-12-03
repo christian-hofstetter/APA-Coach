@@ -39,11 +39,11 @@ function summarize(rules) {
 
 function check(text, listMode) {
   const paragraphs = splitPastedText(String(text ?? ""));
-  const { checks, hasReferenceListHeading } = checkApaFormatting({ paragraphs }, { listMode });
+  const { checks, referenceGroups, hasReferenceListHeading } = checkApaFormatting({ paragraphs }, { listMode });
   // Rules that do not report positions yet get an empty findings list.
   const rules = checks.map((rule) => ({ ...rule, findings: rule.findings ?? [] }));
   const findings = sortFindings(rules.flatMap((rule) => rule.findings));
-  return { rules, findings, summary: summarize(rules), hasReferenceListHeading };
+  return { rules, findings, summary: summarize(rules), referenceGroups, hasReferenceListHeading };
 }
 
 // „Links prüfen“ (ADR 0002). The network lookup is the Rust command

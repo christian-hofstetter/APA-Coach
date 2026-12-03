@@ -34,25 +34,29 @@ The report can be printed or saved as a PDF directly from the browser using the 
 |---|---|
 | References page | Detects a References page near the end of the document |
 | In-text citations | At least one (Author, Year) citation found in the body |
-| Personal communication | Flags personal communication citations and confirms they are not listed in References |
-| Secondary citations | Flags "as cited in" usage; APA discourages secondary citations |
-| Citation ampersand | Inside parenthetical citations, "&" must be used between authors; "and" is used in narrative citations |
-| Citation et al. format | "et al." must be spelled with a period after "al" and no period after "et" |
+| Personal communication | „persönliche Mitteilung" with initials and a German date (3. März 2024); flags English "personal communication" and any personal communication that also appears in the Literaturverzeichnis |
+| Secondary citations | Secondary citations use „zitiert nach" (or „zit. nach"); flags English "as cited in" |
+| Citation ampersand | „&" inside parenthetical citations, „und" in running text |
+| Citation et al. format | „et al." from three authors on (APA 7), never „u. a.", spelled with a period after "al" only |
 | Citation comma | Commas are present between author and year: (Author, Year); no trailing commas after year |
-| Citation no-date format | "n.d." must be lowercase with periods after each letter when a source has no date |
-| Citation page format | Uses "p." for a single page and "pp." for a page range — not "pg." or "pgs." |
-| Citation multiple sources | Multiple sources in one parenthetical are separated by semicolons: (Smith, 2020; Jones, 2021) |
+| Citation no-date format | No date is written „n. d."; flags "n.d.", "N.D.", „o. J." and similar |
+| Citation page format | Page references use „S."; flags "p.", "pp.", "pg." and „Seite" |
+| Citation in press | Unpublished works are cited „in Druck"; flags "in press" and „im Druck" |
+| Citation multiple sources | Multiple sources in one parenthetical are separated by semicolons: (Markos, 1999; Traxel, 1974) |
+| Citation alphabetical order | Multiple sources in one parenthetical are in alphabetical order, umlauts sorted as their base letter |
 | Citation year suffix | When two works by the same author share a year, both citation and reference entry carry the same letter suffix (2020a, 2020b) |
 | Reference completeness | Flags broken reference entries split across paragraphs and bare-URL entries |
-| Uncited references | Every reference entry has a matching in-text citation |
-| Unmatched citations | Every in-text citation has a matching reference entry |
+| Uncited references | Every reference entry has a matching in-text citation, including „(in Druck)" and „(n. d.)" entries; personal communications are left out |
+| Unmatched citations | Every in-text citation has a matching reference entry (first author or group author/title, and year); flags a year that differs from the entry's; never personal communications, and in „zitiert nach" only the source that was read |
+| Citation title format | A work with no author that is part of a larger work (article, chapter, web page) has its title in quotation marks in the citation: („Titel", 2021); book titles would need italics, which plain text can't show, so they are not checked |
 | Reference DOI/URL | Each reference includes a visible DOI or URL |
-| Reference DOI format | DOIs use the full https://doi.org/ URL format; flags bare DOIs (10.xxxx/...) and old doi: prefix |
-| Reference forbidden phrases | References do not use non-APA phrases such as "Available at" or "accessed [date]" |
+| Reference DOI format | DOIs use the full https://doi.org/ URL format; flags „doi:", „DOI:", dx.doi.org, http://doi.org and bare DOIs (10.xxxx/...), each with the corrected link |
+| Reference forbidden phrases | Flags „Abgerufen von", "Retrieved from", "Available at" and "accessed" before or after URLs; „Abgerufen am …, von" stays allowed |
 | Reference short link | Reference URLs link to a specific page, not just a domain homepage |
-| Unapproved source | References do not use sources on [AIU's list of 145+ unapproved domains](https://careered.libguides.com/AIUS/unacceptablewebsites) |
-| Reference authors | Author names use Last, F. M. format with correct initials, spacing, and separators |
-| Reference year format | Publication year is in parentheses immediately after the author(s), followed by a period |
+| Unapproved source | References do not use websites that are not citable academic sources (upstream's list of 145+ domains, from [AIU](https://careered.libguides.com/AIUS/unacceptablewebsites): Wikipedia, essay mills, Q&A sites) |
+| Reference authors | Author names use „Nachname, Initialen" with correct initials and spacing; „, &" (with the comma, APA 7) before the last author, never „und"/"and" or "et al." |
+| Reference year format | Publication year (or German date, or „n. d.") is in parentheses immediately after the author(s), followed by a period |
+| References alphabetical order | Entries are sorted by all authors, then year, with ä = a, ö = o, ü = u, ß = ss; a particle written as part of the surname („von Goethe, J. W.") counts (Heidelberg 2020) |
 | Reference title capitalization | English titles (the entry language is detected) use sentence case; flags runs of capitalised words (Title Case) and a lowercase subtitle after a colon. German titles keep their capitalised nouns and are not checked; journal names keep their own capitalization. Italics are not checked (plain-text input) |
 | Reference punctuation | Flags incorrect page-range prefixes ("pp." not used in journal references), missing volume/issue spacing, and hyphen vs. en dash in page ranges |
 | Reference abbreviation convention | Each Reference entry's language (German or English) is detected; German entries use „Hrsg.", „Aufl." and „S.", English entries may use „Eds.", „ed." and „pp."; flags English entries that mix the two conventions within the list |

@@ -150,18 +150,6 @@ function Summary({ report, checks }) {
             ? ui.summaryToReview(review)
             : ui.summaryRulesChecked(report.summary.totalChecks)}
         </p>
-        <button
-          className="print-report-btn"
-          type="button"
-          onClick={() => {
-            const orig = document.title;
-            document.title = ui.pdfFileName;
-            window.addEventListener("afterprint", () => { document.title = orig; }, { once: true });
-            window.print();
-          }}
-        >
-          {ui.saveAsPdf}
-        </button>
       </div>
       <dl className="summary-grid" aria-label={ui.summaryTotalsLabel}>
         <SummaryCell label={ui.groups.fail.heading} links={failLinks} colorClass="fail" />
@@ -367,10 +355,43 @@ function FindingDetails({ findings, onClose }) {
   );
 }
 
+// The numbered explanation of every Finding, shown only in the PDF, where
+// highlights cannot be clicked. Numbers follow text order and match the
+// superscript after each highlight.
+function FindingNotes({ findings }) {
+  if (findings.length === 0) return null;
+  return (
+    <section className="finding-notes print-only" aria-hidden="true">
+      <h3>{ui.findingNotesHeading}</h3>
+      <ol>
+        {findings.map((finding) => (
+          <li key={`${finding.ruleId}-${finding.start}-${finding.end}`}>
+            <strong>{ruleText(finding.ruleId).name}:</strong> <mark>{finding.text}</mark>
+            <p>{finding.message}</p>
+            <p><strong>{ui.findingHowToFixLabel}</strong> {finding.howToFix}</p>
+            {finding.example ? (
+              <p><strong>{ui.findingExampleLabel}</strong> <span className="finding-example">{finding.example}</span></p>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 // The Annotated view: the read-only Pasted text with every Finding highlighted.
 function AnnotatedView({ text, findings }) {
   const [selected, setSelected] = useState([]);
   const segments = useMemo(() => segmentText(text, findings), [text, findings]);
+  // Note number of each Finding in the PDF, placed after its last segment.
+  const noteNumbersEndingAt = useMemo(() => {
+    const byEnd = new Map();
+    findings.forEach((finding, i) => {
+      if (!byEnd.has(finding.end)) byEnd.set(finding.end, []);
+      byEnd.get(finding.end).push(i + 1);
+    });
+    return byEnd;
+  }, [findings]);
 
   return (
     <section className="annotated-view" aria-labelledby="annotated-heading">
@@ -381,34 +402,49 @@ function AnnotatedView({ text, findings }) {
           const part = text.slice(segment.start, segment.end);
           if (segment.findings.length === 0) return <React.Fragment key={segment.start}>{part}</React.Fragment>;
           const isActive = segment.findings.some((f) => selected.includes(f));
+          const noteNumbers = noteNumbersEndingAt.get(segment.end);
           return (
-            <mark
-              key={segment.start}
-              className={isActive ? "finding-mark finding-mark--active" : "finding-mark"}
-              role="button"
-              tabIndex={0}
-              aria-pressed={isActive}
-              data-start={segment.start}
-              data-end={segment.end}
-              onClick={() => setSelected(segment.findings)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  setSelected(segment.findings);
-                }
-              }}
-            >
-              {part}
-            </mark>
+            <React.Fragment key={segment.start}>
+              <mark
+                className={isActive ? "finding-mark finding-mark--active" : "finding-mark"}
+                role="button"
+                tabIndex={0}
+                aria-pressed={isActive}
+                data-start={segment.start}
+                data-end={segment.end}
+                onClick={() => setSelected(segment.findings)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    setSelected(segment.findings);
+                  }
+                }}
+              >
+                {part}
+              </mark>
+              {noteNumbers ? <sup className="finding-note-ref print-only" aria-hidden="true">{noteNumbers.join(",")}</sup> : null}
+            </React.Fragment>
           );
         })}
       </div>
       {selected.length > 0 ? <FindingDetails findings={selected} onClose={() => setSelected([])} /> : null}
+      <FindingNotes findings={findings} />
     </section>
   );
 }
 
-function ResultsToolbar({ isAnalyzing, isCheckingLinks, onEdit, onRecheck, onCheckLinks }) {
+// „Als PDF speichern“: opens the print dialog, whose „Als PDF speichern“
+// printer writes the PDF where the student chooses. The app itself writes
+// nothing; the print layout lives in the @media print rules of styles.css.
+// The document title becomes the suggested file name.
+function saveAsPdf() {
+  const originalTitle = document.title;
+  document.title = ui.pdfFileName;
+  window.addEventListener("afterprint", () => { document.title = originalTitle; }, { once: true });
+  window.print();
+}
+
+function ResultsToolbar({ isAnalyzing, hasReport, isCheckingLinks, onEdit, onRecheck, onCheckLinks }) {
   return (
     <div className="results-toolbar">
       <button className="check-button" type="button" onClick={onEdit}>{ui.editText}</button>
@@ -424,6 +460,7 @@ function ResultsToolbar({ isAnalyzing, isCheckingLinks, onEdit, onRecheck, onChe
           {isCheckingLinks ? ui.verifyingLinks : ui.checkLinks}
         </button>
       ) : null}
+      <button className="check-button" type="button" onClick={saveAsPdf} disabled={isAnalyzing || !hasReport}>{ui.saveAsPdf}</button>
     </div>
   );
 }
@@ -682,6 +719,7 @@ function App() {
           toolbar={
             <ResultsToolbar
               isAnalyzing={isAnalyzing}
+              hasReport
               isCheckingLinks={isCheckingLinks}
               onEdit={editText}
               onRecheck={checkPastedText}

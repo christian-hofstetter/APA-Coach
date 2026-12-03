@@ -1008,21 +1008,9 @@ h1 {
   display: none;
 }
 
-.print-report-btn {
-  margin-top: 16px;
-  padding: 8px 16px;
-  background: #304155;
-  color: #dbeafe;
-  border: 1px solid #4d6680;
-  border-radius: 6px;
-  font-size: 0.9rem;
-  cursor: pointer;
-}
-
-.print-report-btn:hover,
-.print-report-btn:focus-visible {
-  background: #394d63;
-  outline: none;
+/* Shown only in the PDF („Als PDF speichern“). */
+.print-only {
+  display: none;
 }
 
 @media print {
@@ -1032,23 +1020,136 @@ h1 {
   }
 
   @page {
-    margin: 1in;
+    size: A4;
+    margin: 18mm 16mm;
   }
 
+  :root,
   body {
     background: white;
     color: black;
-    font-size: 11pt;
+    font-size: 10.5pt;
+  }
+
+  .app-shell {
+    max-width: none;
+    padding: 0;
   }
 
   .app-header,
   .paste-box,
   .results-toolbar,
+  .app-info-card,
+  .notice,
   .back-to-top,
   .fix-toggle,
   .app-footer,
-  .print-report-btn {
+  .annotated-hint,
+  .finding-details {
     display: none !important;
+  }
+
+  .formatting-note {
+    background: white !important;
+    border-color: #ccc !important;
+    color: #333 !important;
+  }
+
+  /* Annotated view first, then the Rule cards, both at full page width. */
+  .results-layout {
+    display: block;
+  }
+
+  .annotated-view {
+    position: static;
+    display: block;
+    padding: 0;
+    background: white;
+    border: 0;
+    margin-bottom: 24px;
+  }
+
+  .annotated-view h2 {
+    margin-bottom: 8px;
+    color: black;
+  }
+
+  .annotated-text {
+    max-height: none;
+    overflow: visible;
+    padding: 10px 12px;
+    color: black;
+    background: white;
+    border-color: #bbb;
+    line-height: 1.6;
+  }
+
+  .finding-mark,
+  .finding-mark--active,
+  .finding-notes mark {
+    color: black;
+    background: #fde68a;
+    border-bottom: 2px solid #b45309;
+  }
+
+  .print-only {
+    display: revert;
+  }
+
+  .finding-note-ref {
+    margin-left: 1px;
+    font-size: 0.7em;
+    font-weight: 700;
+    color: #92400e;
+  }
+
+  .finding-notes {
+    display: block;
+    margin-top: 16px;
+  }
+
+  /* Keep headings with what follows them. */
+  .annotated-view h2,
+  .finding-notes h3,
+  .check-group-heading,
+  .fail-intro,
+  .warn-intro,
+  .review-intro,
+  .pass-intro {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .finding-notes h3 {
+    margin: 0 0 8px;
+    font-size: 1.05rem;
+    color: black;
+  }
+
+  .finding-notes ol {
+    margin: 0;
+    padding-left: 1.6em;
+  }
+
+  .finding-notes li {
+    margin-bottom: 10px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .finding-notes li::marker {
+    font-weight: 700;
+    color: #92400e;
+  }
+
+  .finding-notes p {
+    margin: 2px 0;
+    color: #222;
+  }
+
+  .finding-example {
+    color: #14532d;
+    background: #dcfce7;
   }
 
   .print-report-header {

@@ -25,7 +25,7 @@ const GERMAN_REFERENCES = [
 ];
 
 const NARRATIVE_CITATIONS = [
-  ["Wie Müller & Schäfer (2020) zeigen.", "Müller (2020)"],
+  ["Wie Müller & Schäfer (2020) zeigen.", "Müller & Schäfer (2020)"],
   ["Özdemir (2019) zeigt das.", "Özdemir (2019)"],
   ["Laut von Goethe (1810) ist das so.", "Goethe (1810)"],
 ];
@@ -34,10 +34,7 @@ test("narrative citations of umlaut and particle names are recognised as citatio
   for (const [body, name] of NARRATIVE_CITATIONS) {
     const unmatched = ruleResult(pasted(body, [UNRELATED_REFERENCE]), "unmatched-citations");
     assert.equal(unmatched.status, "fail", body);
-    assert.ok(
-      unmatched.details.some((detail) => detail.includes(`"${name}"`)),
-      `${body}: ${JSON.stringify(unmatched.details)}`,
-    );
+    assert.deepEqual(unmatched.findings.map((finding) => finding.text), [name], body);
   }
 });
 
@@ -56,7 +53,7 @@ test("parenthetical citations with „und“ and particles match their Reference
 
 test("a narrative citation joined with „und“ is recognised as a citation", () => {
   const unmatched = ruleResult(pasted("Müller und Schäfer (2020) zeigen das.", [UNRELATED_REFERENCE]), "unmatched-citations");
-  assert.deepEqual(unmatched.details, ['No reference found for: "Müller (2020)"']);
+  assert.deepEqual(unmatched.findings.map((finding) => finding.text), ["Müller und Schäfer (2020)"]);
 });
 
 test("a page given with „S.“ is not mistaken for a second source", () => {
@@ -104,7 +101,7 @@ test("a full first name with an umlaut is shortened to its first letter", () => 
   const reference = "Müller, Jürgen (2020). Titel der Studie. Hogrefe. https://doi.org/10.1000/xyz123";
   const authors = ruleResult(pasted("Text.", [reference]), "reference-authors");
   assert.equal(authors.status, "fail");
-  assert.deepEqual(authors.details, ['Full name used instead of initial — write "Müller, J." not "Müller, Jürgen"']);
+  assert.deepEqual(authors.findings.map((f) => [f.text, f.example]), [["Jürgen", "J."]]);
 });
 
 test("a second author with a particle is split off as its own author", () => {
