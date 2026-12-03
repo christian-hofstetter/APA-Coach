@@ -4,6 +4,7 @@ const {
   SURNAME,
   PARTICLE_SURNAME,
   AUTHOR_AND,
+  STARTS_WITH_PARTICLE_RE,
 } = require("./nameTokens");
 
 const BARE_URL_ISSUE = "One or more entries appear to be bare URLs with no author, title, or year. APA references must include the author, publication year, title, and source — a URL alone is not a complete reference.";
@@ -1450,6 +1451,16 @@ function checkUnapprovedSources(extracted, referencesHeading) {
 
 // ─── Phase 2: Reference facet checks ────────────────────────────────────────
 
+// APA separates authors with ", " (and ", & " before the last), so the boundary
+// between two authors always looks like: <initial>., <LastName>... or
+// <initial>. & <LastName>..., where the next surname may start with an umlaut
+// ("Özdemir") or a particle ("von Goethe").
+const AUTHOR_BOUNDARY_RE = new RegExp(`(?<=\\.)(?:,\\s*(?:&\\s*)?|\\s*&\\s*)(?=\\p{Lu}|${PARTICLE}\\s+\\p{Lu})`, "u");
+// A word of 2+ letters in the initials ("Jürgen" rather than "J.").
+const FULL_NAME_RE = new RegExp(`${WORD_START}\\p{L}{2,}(?!\\.)`, "u");
+// A single capital initial without its period ("J" rather than "J.").
+const MISSING_INITIAL_PERIOD_RE = new RegExp(`${WORD_START}\\p{Lu}(?!\\.)`, "u");
+
 function checkReferenceAuthors(extracted, referencesHeading) {
   const rule = "Reference authors";
   const expected = 'APA requires authors in "Last, F. M." format with "&" (not "and") before the final author.';
@@ -1479,7 +1490,7 @@ function checkReferenceAuthors(extracted, referencesHeading) {
     let failed = false;
     let failureDetail = null;
 
-    if (/,\s+and\s+[A-Z]/i.test(authors)) {
+    if (/,\s+and\s+\p{L}/iu.test(authors)) {
       failures.push(p);
       failureDetail = `Use "&" instead of "and" between authors: "${preview}"`;
       details.push(failureDetail);
@@ -1496,7 +1507,7 @@ function checkReferenceAuthors(extracted, referencesHeading) {
     // APA separates authors with ", " (and ", & " before the last), so the boundary between
     // two authors always looks like: <initial>., <LastName>... or <initial>. & <LastName>...
     // Lookbehind keeps the period with the token so "S." doesn't become "S" (false positive).
-    const authorTokens = authors.split(/(?<=\.)(?:,\s*(?:&\s*)?|\s*&\s*)(?=[A-Z])/);
+    const authorTokens = authors.split(AUTHOR_BOUNDARY_RE);
     for (const token of authorTokens) {
       const trimmed = token.trim();
       if (!trimmed) continue;
@@ -1510,7 +1521,7 @@ function checkReferenceAuthors(extracted, referencesHeading) {
 
       // "First Last" format: last name contains a space, suggesting the whole author
       // string is in First Last order rather than Last, F. order
-      if (/\s/.test(lastName)) {
+      if (/\s/.test(lastName) && !STARTS_WITH_PARTICLE_RE.test(lastName)) {
         if (!failed) failures.push(p);
         failureDetail = `Authors appear to be listed first-name first — use "Last, F." format instead.`;
         details.push(failureDetail);
@@ -1519,7 +1530,7 @@ function checkReferenceAuthors(extracted, referencesHeading) {
       }
 
       // All-caps last name: e.g. HALLETT
-      if (lastName.length > 1 && lastName === lastName.toUpperCase() && /^[A-Z]/.test(lastName)) {
+      if (lastName.length > 1 && lastName === lastName.toUpperCase() && /^\p{Lu}/u.test(lastName)) {
         if (!failed) failures.push(p);
         const titleCased = lastName[0] + lastName.slice(1).toLowerCase();
         failureDetail = `Last name is all caps — write "${titleCased}" not "${lastName}"`;
@@ -1529,8 +1540,8 @@ function checkReferenceAuthors(extracted, referencesHeading) {
       }
 
       // Last name doesn't start with uppercase — allow lowercase particles (da, de, di, van, von, le, la, etc.)
-      if (lastName.length > 0 && !/^[A-Z]/.test(lastName)) {
-        const hasParticle = /^(?:da|de|del|della|di|do|dos|du|van|van der|von|le|la|l'|al|bin|binti|bt)\s+[A-Z]/i.test(lastName);
+      if (lastName.length > 0 && !/^\p{Lu}/u.test(lastName)) {
+        const hasParticle = /^(?:da|de|del|della|di|do|dos|du|van|van der|von|le|la|l'|al|bin|binti|bt)\s+\p{Lu}/iu.test(lastName);
         if (!hasParticle) {
           if (!failed) failures.push(p);
           failureDetail = `Last name should start with a capital letter: "${lastName}" in "${preview}"`;
@@ -1542,12 +1553,12 @@ function checkReferenceAuthors(extracted, referencesHeading) {
 
       // Full first name instead of initial: a word of 2+ letters with no trailing period
       // e.g. "Scharon" or "Jane" — match a word that is 2+ alpha chars
-      if (/\b[A-Za-z]{2,}(?!\.)/.test(initialsRaw)) {
+      if (FULL_NAME_RE.test(initialsRaw)) {
         // Allow "Jr." or "Sr." suffixes — ignore those
         const withoutSuffix = initialsRaw.replace(/\b(Jr|Sr|II|III|IV)\b\.?/gi, "").trim();
-        if (/\b[A-Za-z]{2,}(?!\.)/.test(withoutSuffix)) {
-          const fullNameMatch = withoutSuffix.match(/\b([A-Za-z]{2,})(?!\.)/);
-          const fullName = fullNameMatch ? fullNameMatch[1] : initialsRaw.trim();
+        if (FULL_NAME_RE.test(withoutSuffix)) {
+          const fullNameMatch = withoutSuffix.match(FULL_NAME_RE);
+          const fullName = fullNameMatch ? fullNameMatch[0] : initialsRaw.trim();
           const suggested = `${lastName}, ${fullName[0].toUpperCase()}.`;
           if (!failed) failures.push(p);
           failureDetail = `Full name used instead of initial — write "${suggested}" not "${lastName}, ${fullName}"`;
@@ -1559,7 +1570,7 @@ function checkReferenceAuthors(extracted, referencesHeading) {
 
       // Missing period after an initial: a single uppercase letter not followed by a period
       // e.g. "J R" or "J," or trailing "J"
-      if (/\b[A-Z](?!\.)/.test(initialsRaw)) {
+      if (MISSING_INITIAL_PERIOD_RE.test(initialsRaw)) {
         if (!failed) failures.push(p);
         failureDetail = `Initial is missing a period — use "J." not "J": "${preview}"`;
         details.push(failureDetail);
@@ -1568,7 +1579,7 @@ function checkReferenceAuthors(extracted, referencesHeading) {
       }
 
       // Missing space between initials: "J.R." should be "J. R."
-      if (/\.[A-Z]/.test(initialsRaw)) {
+      if (/\.\p{Lu}/u.test(initialsRaw)) {
         if (!failed) failures.push(p);
         failureDetail = `Missing space between initials — use "J. R." not "J.R.": "${preview}"`;
         details.push(failureDetail);

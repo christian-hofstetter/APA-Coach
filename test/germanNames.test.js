@@ -47,3 +47,21 @@ test("narrative citations of umlaut and particle names match their Reference ent
   assert.deepEqual(ruleResult(text, "Unmatched citations").details, []);
   assert.deepEqual(ruleResult(text, "Uncited references").details, []);
 });
+
+test("authors with umlauts and particles pass the Reference authors Rule", () => {
+  const authors = ruleResult(pasted("Text.", GERMAN_REFERENCES), "Reference authors");
+  assert.deepEqual(authors.details, []);
+  assert.equal(authors.status, "pass");
+});
+
+test("a full first name with an umlaut is shortened to its first letter", () => {
+  const reference = "Müller, Jürgen (2020). Titel der Studie. Hogrefe. https://doi.org/10.1000/xyz123";
+  const authors = ruleResult(pasted("Text.", [reference]), "Reference authors");
+  assert.equal(authors.status, "fail");
+  assert.deepEqual(authors.details, ['Full name used instead of initial — write "Müller, J." not "Müller, Jürgen"']);
+});
+
+test("a second author with a particle is split off as its own author", () => {
+  const reference = "Müller, J., & von Goethe, J. W. (2020). Titel der Studie. Hogrefe. https://doi.org/10.1000/xyz123";
+  assert.deepEqual(ruleResult(pasted("Text.", [reference]), "Reference authors").details, []);
+});
