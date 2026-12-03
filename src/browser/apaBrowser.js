@@ -30,7 +30,7 @@ function makeOfflineSkippedCheck() {
 // listMode ("body" | "referenceList") is the student's choice for Pasted text
 // without a Reference list heading.
 export async function analyzePastedText(text, listMode, onProgress) {
-  const { rules, referenceGroups } = check(text, listMode);
+  const { rules, findings, referenceGroups } = check(text, listMode);
   const checks = [...rules];
 
   if (!navigator.onLine) {
@@ -57,6 +57,8 @@ export async function analyzePastedText(text, listMode, onProgress) {
 
   return {
     generatedAt: new Date().toISOString(),
+    text,
+    findings,
     checks,
     summary: {
       totalChecks: checks.length,

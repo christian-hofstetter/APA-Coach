@@ -1065,7 +1065,8 @@ const MARKDOWN_EMPHASIS_RE = /\*\*[A-Za-z][^*\n]*\*\*|\*[A-Za-z][^*\n]*\*/g;
 
 function checkUnconvertedMarkup(extracted) {
   const id = "unconverted-markup";
-  const expected = "All formatting should use Word's built-in styles — not markdown symbols like *asterisks* or **double asterisks**.";
+  const card = ruleText(id).card;
+  const expected = card.expected;
 
   // Every non-blank line, Body text and Reference list alike. Lines rather than
   // merged Reference entries, so each Finding's offset maps onto the Pasted text.
@@ -1085,21 +1086,18 @@ function checkUnconvertedMarkup(extracted) {
     const text = p.text;
     failures.push(p);
     const preview = text.trim().length > 70 ? text.trim().slice(0, 70) + "…" : text.trim();
-    details.push(`Markdown asterisks found: "${preview}"`);
-    missingItems.push(`"${preview}"`);
+    details.push(`„${preview}“`);
+    missingItems.push(`„${preview}“`);
   }
 
-  const foundText =
-    failures.length > 0
-      ? `${failures.length} paragraph${failures.length === 1 ? "" : "s"} contain${failures.length === 1 ? "s" : ""} markdown asterisks that were not converted to Word formatting.`
-      : "No unconverted markdown symbols found.";
+  const foundText = failures.length > 0 ? card.foundFail(failures.length) : card.foundPass;
 
   return {
     ...finishCheck(id, expected, foundText, applicableParagraphs, failures, [], details,
       getHowToFix(id), []),
     findings,
     missingItems: missingItems.length > 0 ? missingItems : [],
-    missingItemsLabel: missingItems.length > 0 ? "Paragraphs with markup symbols:" : "",
+    missingItemsLabel: missingItems.length > 0 ? card.itemsLabel : "",
   };
 }
 

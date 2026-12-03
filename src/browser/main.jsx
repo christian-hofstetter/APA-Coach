@@ -327,7 +327,96 @@ function CheckCard({ check, issueNumber }) {
   );
 }
 
-function Report({ report }) {
+// Cuts the Pasted text at every Finding boundary. Each segment lists the
+// Findings that cover it, so overlapping Findings of different Rules stay
+// clickable.
+function segmentText(text, findings) {
+  const bounds = new Set([0, text.length]);
+  for (const finding of findings) {
+    bounds.add(finding.start);
+    bounds.add(finding.end);
+  }
+  const sorted = [...bounds].filter((b) => b >= 0 && b <= text.length).sort((a, b) => a - b);
+  const segments = [];
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const start = sorted[i];
+    const end = sorted[i + 1];
+    const covering = findings.filter((f) => f.start <= start && f.end >= end);
+    segments.push({ start, end, findings: covering });
+  }
+  return segments;
+}
+
+function FindingDetails({ findings, onClose }) {
+  return (
+    <div className="finding-details" role="region" aria-live="polite" aria-label={ui.annotatedViewHeading}>
+      {findings.map((finding) => (
+        <article key={`${finding.ruleId}-${finding.start}-${finding.end}`} className="finding-detail">
+          <h3>{ruleText(finding.ruleId).name}</h3>
+          <p className="finding-text"><mark>{finding.text}</mark></p>
+          <p>{finding.message}</p>
+          <p><strong>{ui.findingHowToFixLabel}</strong> {finding.howToFix}</p>
+          {finding.example ? (
+            <p><strong>{ui.findingExampleLabel}</strong> <span className="finding-example">{finding.example}</span></p>
+          ) : null}
+        </article>
+      ))}
+      <button className="fix-toggle" type="button" onClick={onClose}>{ui.closeFinding}</button>
+    </div>
+  );
+}
+
+// The Annotated view: the read-only Pasted text with every Finding highlighted.
+function AnnotatedView({ text, findings }) {
+  const [selected, setSelected] = useState([]);
+  const segments = useMemo(() => segmentText(text, findings), [text, findings]);
+
+  return (
+    <section className="annotated-view" aria-labelledby="annotated-heading">
+      <h2 id="annotated-heading">{ui.annotatedViewHeading}</h2>
+      <p className="annotated-hint">{ui.annotatedViewHint(findings.length)}</p>
+      <div className="annotated-text">
+        {segments.map((segment) => {
+          const part = text.slice(segment.start, segment.end);
+          if (segment.findings.length === 0) return <React.Fragment key={segment.start}>{part}</React.Fragment>;
+          const isActive = segment.findings.some((f) => selected.includes(f));
+          return (
+            <mark
+              key={segment.start}
+              className={isActive ? "finding-mark finding-mark--active" : "finding-mark"}
+              role="button"
+              tabIndex={0}
+              aria-pressed={isActive}
+              data-start={segment.start}
+              data-end={segment.end}
+              onClick={() => setSelected(segment.findings)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  setSelected(segment.findings);
+                }
+              }}
+            >
+              {part}
+            </mark>
+          );
+        })}
+      </div>
+      {selected.length > 0 ? <FindingDetails findings={selected} onClose={() => setSelected([])} /> : null}
+    </section>
+  );
+}
+
+function ResultsToolbar({ isAnalyzing, onEdit, onRecheck }) {
+  return (
+    <div className="results-toolbar">
+      <button className="check-button" type="button" onClick={onEdit}>{ui.editText}</button>
+      <button className="check-button" type="button" onClick={onRecheck} disabled={isAnalyzing}>{ui.recheck}</button>
+    </div>
+  );
+}
+
+function Report({ report, toolbar }) {
   const issueNumbers = useMemo(() => computeIssueNumbers(report.checks), [report]);
   const sortedChecks = useMemo(() => sortChecks(report.checks), [report]);
   const failChecks = sortedChecks.filter((c) => c.status === "fail");
@@ -345,45 +434,49 @@ function Report({ report }) {
         <p className="print-report-meta">{ui.reportMeta(printDate, APP_INFO.version)}</p>
       </div>
       <p className="formatting-note" role="note">{ui.formattingNotChecked}</p>
+      {toolbar}
       <Summary report={report} checks={report.checks} />
-      <section className="checks" aria-label={ui.rulesLabel}>
-        {failChecks.length > 0 && (
-          <section id="fail-section" className="check-group" aria-labelledby="fail-heading">
-            <h3 id="fail-heading" className="check-group-heading">{ui.groups.fail.heading}</h3>
-            <p className="fail-intro">{ui.groups.fail.intro}</p>
-            <CheckList checks={failChecks} status="fail" issueNumbers={issueNumbers} />
-          </section>
-        )}
-        {warnChecks.length > 0 && (
-          <section id="warn-section" className="check-group" aria-labelledby="warn-heading">
-            <h3 id="warn-heading" className="check-group-heading">{ui.groups.warn.heading}</h3>
-            <p className="warn-intro">{ui.groups.warn.intro}</p>
-            <CheckList checks={warnChecks} status="warn" issueNumbers={issueNumbers} />
-          </section>
-        )}
-        {reviewChecks.length > 0 && (
-          <section id="review-section" className="check-group" aria-labelledby="review-heading">
-            <h3 id="review-heading" className="check-group-heading">{ui.groups.review.heading}</h3>
-            <p className="review-intro">{ui.groups.review.intro}</p>
-            <CheckList checks={reviewChecks} status="review" />
-          </section>
-        )}
-        {passChecks.length > 0 && (
-          <section id="pass-section" className="check-group" aria-labelledby="pass-heading">
-            <h3 id="pass-heading" className="check-group-heading">{ui.groups.pass.heading}</h3>
-            <p className="pass-intro">{ui.groups.pass.intro}</p>
-            <CheckList checks={passChecks} status="pass" />
-            <a href="#top" className="back-to-top">{ui.backToTopArrow}</a>
-          </section>
-        )}
-        {skippedChecks.length > 0 && (
-          <section id="skipped-section" className="check-group" aria-labelledby="skipped-heading">
-            <h3 id="skipped-heading" className="check-group-heading">{ui.groups.skipped.heading}</h3>
-            <CheckList checks={skippedChecks} status="skipped" />
-            <a href="#top" className="back-to-top">{ui.backToTopArrow}</a>
-          </section>
-        )}
-      </section>
+      <div className="results-layout">
+        <AnnotatedView text={report.text} findings={report.findings} />
+        <section className="checks" aria-label={ui.rulesLabel}>
+          {failChecks.length > 0 && (
+            <section id="fail-section" className="check-group" aria-labelledby="fail-heading">
+              <h3 id="fail-heading" className="check-group-heading">{ui.groups.fail.heading}</h3>
+              <p className="fail-intro">{ui.groups.fail.intro}</p>
+              <CheckList checks={failChecks} status="fail" issueNumbers={issueNumbers} />
+            </section>
+          )}
+          {warnChecks.length > 0 && (
+            <section id="warn-section" className="check-group" aria-labelledby="warn-heading">
+              <h3 id="warn-heading" className="check-group-heading">{ui.groups.warn.heading}</h3>
+              <p className="warn-intro">{ui.groups.warn.intro}</p>
+              <CheckList checks={warnChecks} status="warn" issueNumbers={issueNumbers} />
+            </section>
+          )}
+          {reviewChecks.length > 0 && (
+            <section id="review-section" className="check-group" aria-labelledby="review-heading">
+              <h3 id="review-heading" className="check-group-heading">{ui.groups.review.heading}</h3>
+              <p className="review-intro">{ui.groups.review.intro}</p>
+              <CheckList checks={reviewChecks} status="review" />
+            </section>
+          )}
+          {passChecks.length > 0 && (
+            <section id="pass-section" className="check-group" aria-labelledby="pass-heading">
+              <h3 id="pass-heading" className="check-group-heading">{ui.groups.pass.heading}</h3>
+              <p className="pass-intro">{ui.groups.pass.intro}</p>
+              <CheckList checks={passChecks} status="pass" />
+              <a href="#top" className="back-to-top">{ui.backToTopArrow}</a>
+            </section>
+          )}
+          {skippedChecks.length > 0 && (
+            <section id="skipped-section" className="check-group" aria-labelledby="skipped-heading">
+              <h3 id="skipped-heading" className="check-group-heading">{ui.groups.skipped.heading}</h3>
+              <CheckList checks={skippedChecks} status="skipped" />
+              <a href="#top" className="back-to-top">{ui.backToTopArrow}</a>
+            </section>
+          )}
+        </section>
+      </div>
     </main>
   );
 }
@@ -491,15 +584,18 @@ function AppInfoCard() {
 function App() {
   const [text, setText] = useState("");
   const [listMode, setListMode] = useState(undefined);
+  const [screen, setScreen] = useState("paste");
   const [report, setReport] = useState(null);
   const [error, setError] = useState("");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analyzePhase, setAnalyzePhase] = useState(ui.checking);
   const analysisToken = useRef(0);
 
+  // Runs the Check on the current text and shows the results screen. Used by
+  // „Prüfen“ on the paste screen and by „Erneut prüfen“ on the results screen.
   async function checkPastedText() {
     const token = ++analysisToken.current;
-    setReport(null);
+    setScreen("results");
     setError("");
     try {
       setIsAnalyzing(true);
@@ -515,6 +611,17 @@ function App() {
     }
   }
 
+  // „Text bearbeiten“: back to the paste box, with the text kept.
+  function editText() {
+    analysisToken.current += 1;
+    setIsAnalyzing(false);
+    setScreen("paste");
+    setReport(null);
+    setError("");
+  }
+
+  const onResultsScreen = screen === "results";
+
   return (
     <div id="top" className="app-shell">
       <header className="app-header">
@@ -525,14 +632,16 @@ function App() {
           <h1>{ui.heading}</h1>
           <p>{ui.intro}</p>
         </div>
-        <PasteBox
-          text={text}
-          listMode={listMode}
-          isAnalyzing={isAnalyzing}
-          onTextChange={setText}
-          onListModeChange={setListMode}
-          onCheck={checkPastedText}
-        />
+        {onResultsScreen ? null : (
+          <PasteBox
+            text={text}
+            listMode={listMode}
+            isAnalyzing={isAnalyzing}
+            onTextChange={setText}
+            onListModeChange={setListMode}
+            onCheck={checkPastedText}
+          />
+        )}
       </header>
 
       {!report ? <AppInfoCard /> : null}
@@ -542,7 +651,16 @@ function App() {
           {error}
         </p>
       ) : null}
-      {report ? <Report report={report} /> : null}
+      {onResultsScreen && !report && !isAnalyzing ? (
+        <ResultsToolbar isAnalyzing={isAnalyzing} onEdit={editText} onRecheck={checkPastedText} />
+      ) : null}
+      {onResultsScreen && report ? (
+        <Report
+          key={report.generatedAt}
+          report={report}
+          toolbar={<ResultsToolbar isAnalyzing={isAnalyzing} onEdit={editText} onRecheck={checkPastedText} />}
+        />
+      ) : null}
       {report ? <AppInfoCard /> : null}
       <footer className="app-footer">
         <p>{ui.footerCopyright}</p>

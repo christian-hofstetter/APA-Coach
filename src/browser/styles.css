@@ -303,6 +303,122 @@ h1 {
   margin-top: 24px;
 }
 
+.results-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 18px 0;
+}
+
+.results-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  margin-top: 24px;
+}
+
+.results-layout .checks {
+  margin-top: 0;
+}
+
+.annotated-view {
+  position: sticky;
+  top: 16px;
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  background: #2a3441;
+  border: 1px solid #3a4655;
+  border-radius: 8px;
+}
+
+.annotated-view h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  color: #f3f4f6;
+}
+
+.annotated-hint {
+  margin: 0;
+  color: #b4bfcc;
+  font-size: 0.9rem;
+}
+
+.annotated-text {
+  max-height: 60vh;
+  overflow: auto;
+  padding: 12px;
+  color: #f3f4f6;
+  background: #1b2630;
+  border: 1px solid #4a5a68;
+  border-radius: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.finding-mark {
+  padding: 1px 0;
+  color: #fff1f2;
+  background: #7f1d1d;
+  border-bottom: 2px solid #f87171;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.finding-mark:hover,
+.finding-mark:focus-visible,
+.finding-mark--active {
+  background: #b91c1c;
+  outline: none;
+}
+
+.finding-details {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  background: #24313d;
+  border: 1px solid #f87171;
+  border-radius: 6px;
+}
+
+.finding-details .fix-toggle {
+  justify-self: start;
+}
+
+.finding-detail h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+  color: #f3f4f6;
+}
+
+.finding-detail p {
+  margin: 4px 0;
+  color: #d1d5db;
+}
+
+.finding-text mark {
+  color: #fff1f2;
+  background: #7f1d1d;
+}
+
+.finding-example {
+  padding: 1px 4px;
+  color: #dcfce7;
+  background: #14532d;
+  border-radius: 3px;
+}
+
+@media (max-width: 900px) {
+  .results-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .annotated-view {
+    position: static;
+  }
+}
+
 .summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(280px, 420px);
@@ -888,6 +1004,7 @@ h1 {
 
   .app-header,
   .paste-box,
+  .results-toolbar,
   .back-to-top,
   .fix-toggle,
   .app-footer,

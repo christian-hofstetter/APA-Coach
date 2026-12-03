@@ -58,6 +58,21 @@ For checks that iterate over paragraphs, use the helper `getParagraphsByRole(ext
 
 All user-facing text lives in `src/strings/de.js`. Add an entry under `rules` keyed by the Rule id from step 1, with its German `name` (the card title), its `category` (`"citations"`, `"references"` or `"other"`), its `howToFix` steps and, optionally, a wrong/right `example`. The comment at the top of that file explains each field. `getHowToFix(id)` reads the steps from there. Never compare against a Rule's display name: code and tests use the id.
 
+### 2a. Report Findings with positions
+
+A failing Rule should say *where* in the Pasted text the problem is, so the Annotated view can highlight it. Return a `findings` array on the Rule result (Rules without one get `[]`). Build each Finding with `findingInParagraph` from `src/checks/findings.js`:
+
+```js
+const { findingInParagraph } = require("./findings");
+
+for (const match of paragraph.text.matchAll(MY_RE)) {
+  findings.push(findingInParagraph(id, "my-kind", paragraph, match.index, match[0].length));
+}
+return { ...finishCheck(/* ... */), findings };
+```
+
+`index`/`length` locate the span inside `paragraph.text`; the helper adds `paragraph.start`, so the Finding's `start`/`end` are offsets into the Pasted text (end exclusive). Use the original paragraphs from `extracted.paragraphs` (not merged Reference entries, whose text is joined and no longer maps onto the Pasted text). A Finding is `{ ruleId, kind, start, end, text, message, howToFix, example }`. Its German `message`, `howToFix` and corrected `example` come from the string table entry `rules[id].findings[kind]` (see the comment at the top of `src/strings/de.js`); each may be a function of the flagged text. `check()` also returns all Findings in text order as `CheckResult.findings`. Tests assert exact `start`/`end` through `check()` (see `test/findings.test.js`). `unconverted-markup` is the worked example.
+
 ### 3. Register the check in `checkApaFormatting`
 
 Add your function call to the `checks` array inside `checkApaFormatting`:

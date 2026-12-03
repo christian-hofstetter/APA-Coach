@@ -15,6 +15,9 @@
 //             Line kinds: "body" (Fließtext), "ref" (Literaturangabe),
 //             "divider", "missing". Inline marks: *kursiv*, [[Zitation]],
 //             [[!markierte Zitation]], ==markierter Text==.
+//   card      optional German card text the Rule reads instead of its old
+//             English expected/found sentences (fields are Rule-specific until
+//             every Rule is ported; see "unconverted-markup")
 //   findings  the text of the Rule's Findings (the highlights in the Annotated
 //             view), one entry per kind of mistake the Rule flags:
 //               findings: { <kind>: { message, howToFix, example } }
@@ -46,6 +49,17 @@ const ui = {
   checking: "Prüfung läuft …",
   verifyingLinks: "Links werden geprüft …",
   checkFailed: "Der Text konnte nicht geprüft werden.",
+
+  editText: "Text bearbeiten",
+  recheck: "Erneut prüfen",
+  annotatedViewHeading: "Markierter Text",
+  annotatedViewHint: (count) =>
+    count === 0
+      ? "Im Text ist keine Stelle markiert."
+      : `${count === 1 ? "1 Stelle ist" : `${count} Stellen sind`} markiert. Klicke auf eine Markierung, um den Hinweis zu sehen.`,
+  findingHowToFixLabel: "So behebst du es:",
+  findingExampleLabel: "Richtig:",
+  closeFinding: "Hinweis schließen",
 
   summaryEyebrow: "Zusammenfassung",
   summaryReady: "Alle geprüften Regeln erfüllt",
@@ -431,6 +445,15 @@ const rules = {
         "Kursiv: Lösche die umgebenden * und drücke Strg+I.",
         "Fett: Lösche die umgebenden ** und drücke Strg+B.",
     ],
+    card: {
+      expected: "Formatiere in Word, nicht mit Markdown-Zeichen wie *Sternchen* oder **doppelten Sternchen**.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Zeile enthält Markdown-Sternchen, die nicht in Word-Formatierung umgewandelt wurden."
+          : `${count} Zeilen enthalten Markdown-Sternchen, die nicht in Word-Formatierung umgewandelt wurden.`,
+      foundPass: "Keine Markdown-Reste gefunden.",
+      itemsLabel: "Zeilen mit Markdown-Sternchen:",
+    },
     findings: {
       emphasis: {
         message: "Hier stehen Markdown-Sternchen. Word zeigt sie als Zeichen an, nicht als Kursiv- oder Fettschrift.",
