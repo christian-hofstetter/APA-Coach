@@ -112,3 +112,17 @@ Each paragraph's `.formatting` object has resolved fields for common properties:
 Every resolved field is an object `{ value, source, known }`:
 - `known: false` means the value couldn't be determined — treat as unverifiable, not a failure
 - `source` is one of `"direct"`, `"style"`, `"inherited"`, `"default"`, `"inferredDefault"`
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues on the fork `christian-hofstetter/APA-Coach` (not upstream). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.

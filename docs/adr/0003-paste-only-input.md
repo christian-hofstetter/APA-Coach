@@ -1,0 +1,3 @@
+# Pasted text is the only input; .docx upload is removed
+
+The app checks text the student pastes in. It does not open .docx files, even though upstream APA-Coach is built around exactly that. The user asked for this explicitly: a paste box fits how she works on her paper while writing it, and dropping .docx removes the whole OOXML extraction layer from a one-off fork. So Rules that need page or document structure (margins, page numbers, title page, references starting on a new page) can't apply. Don't bring .docx upload back as a "small addition": it reopens the extraction layer and the question of which Rules apply to which input.
