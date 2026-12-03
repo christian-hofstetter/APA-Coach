@@ -2,7 +2,7 @@ import React, { useId, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import apaCoachLogoUrl from "../../apa-coach-logo.svg";
 import packageInfo from "../../package.json";
-import { analyzePastedText } from "./apaBrowser.js";
+import { analyzePastedText, hasReferenceListHeading } from "./apaBrowser.js";
 import "./styles.css";
 
 const APP_INFO = {
@@ -491,8 +491,39 @@ function Report({ report }) {
   );
 }
 
-function PasteBox({ text, isAnalyzing, onTextChange, onCheck }) {
+const LIST_MODE_OPTIONS = [
+  { value: "body", label: "Fließtext" },
+  { value: "referenceList", label: "Literaturverzeichnis" },
+];
+
+// Shown only when the Pasted text has no Reference list heading
+// („Literaturverzeichnis", „Literatur" or „Referenzen").
+function ListModeChoice({ listMode, onListModeChange }) {
+  return (
+    <fieldset className="list-mode-choice">
+      <legend>Keine Überschrift „Literaturverzeichnis“ gefunden. Der eingefügte Text ist:</legend>
+      {LIST_MODE_OPTIONS.map((option) => (
+        <label key={option.value} className="list-mode-option">
+          <input
+            type="radio"
+            name="list-mode"
+            value={option.value}
+            checked={listMode === option.value}
+            onChange={() => onListModeChange(option.value)}
+          />
+          {option.label}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function PasteBox({ text, listMode, isAnalyzing, onTextChange, onListModeChange, onCheck }) {
   const inputId = useId();
+  const showListModeChoice = useMemo(
+    () => text.trim().length > 0 && !hasReferenceListHeading(text),
+    [text],
+  );
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -510,6 +541,7 @@ function PasteBox({ text, isAnalyzing, onTextChange, onCheck }) {
         placeholder="Paste your text or reference list here."
         spellCheck={false}
       />
+      {showListModeChoice ? <ListModeChoice listMode={listMode} onListModeChange={onListModeChange} /> : null}
       <button className="check-button" type="submit" disabled={isAnalyzing || text.trim().length === 0}>
         Prüfen
       </button>
@@ -560,6 +592,7 @@ function AppInfoCard() {
 
 function App() {
   const [text, setText] = useState("");
+  const [listMode, setListMode] = useState(undefined);
   const [report, setReport] = useState(null);
   const [error, setError] = useState("");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -573,7 +606,7 @@ function App() {
     try {
       setIsAnalyzing(true);
       setAnalyzePhase("Checking…");
-      const result = await analyzePastedText(text, (phase) => setAnalyzePhase(phase));
+      const result = await analyzePastedText(text, listMode, (phase) => setAnalyzePhase(phase));
       if (token !== analysisToken.current) return;
       setReport(result);
     } catch (analysisError) {
@@ -596,7 +629,14 @@ function App() {
             Paste text copied from Word: a passage, a whole paper or just the reference list. Your text stays on this computer.
           </p>
         </div>
-        <PasteBox text={text} isAnalyzing={isAnalyzing} onTextChange={setText} onCheck={checkPastedText} />
+        <PasteBox
+          text={text}
+          listMode={listMode}
+          isAnalyzing={isAnalyzing}
+          onTextChange={setText}
+          onListModeChange={setListMode}
+          onCheck={checkPastedText}
+        />
       </header>
 
       {!report ? <AppInfoCard /> : null}
