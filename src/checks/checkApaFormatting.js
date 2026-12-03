@@ -2027,46 +2027,82 @@ function isInsideParentheses(text, index) {
   return before.lastIndexOf("(") > before.lastIndexOf(")");
 }
 
+// Words before the first author that are not part of the citation: „vgl.",
+// „z. B.", „siehe (auch)", "e.g.", "see (also)".
+const CITATION_PREFIX_RE = /^(?:(?:vgl\.|z\.\s?B\.|siehe(?:\s+auch)?|s\.\s?a\.|e\.\s?g\.,?|see(?:\s+also)?)\s+)+/iu;
+// The year (or „n. d." / „in Druck") that ends the authors of a citation segment.
+const SEGMENT_DATE_RE = new RegExp(`,?\\s*(?:\\d{4}|${NO_DATE}|i[nm]\\s+(?:Druck|press))`, "iu");
+const ONE_AUTHOR_RE = new RegExp(`^${PARTICLE_SURNAME}$`, "u");
+const AUTHOR_SEPARATOR_RE = new RegExp(`\\s*,\\s*(?:${AUTHOR_AND}\\s+)?|\\s+${AUTHOR_AND}\\s+`, "u");
+// Three or more authors written out in running text, right before the year:
+// "Funke, Baumann und Reuschenbach (2013)".
+const ALL_AUTHORS_IN_RUNNING_TEXT_RE = new RegExp(
+  `${WORD_START}${PARTICLE_SURNAME}(?:,\\s+${PARTICLE_SURNAME})+,?\\s+${AUTHOR_AND}\\s+${PARTICLE_SURNAME}(?=\\s+\\((?:\\d{4}|${NO_DATE}|in\\s+Druck))`,
+  "gu",
+);
+const MALFORMED_ET_AL_RE = new RegExp(`${WORD_START}(?:et\\.\\s*al\\.?|etal\\.?|et\\s+al(?![\\p{L}.]))`, "gu");
+const U_A_RE = new RegExp(`${WORD_START}u\\.\\s?a\\.`, "gu");
+const FOLLOWED_BY_YEAR_RE = new RegExp(`^\\s*\\((?:\\d{4}|${NO_DATE}|in\\s+Druck)`, "u");
+
+// The citation segments of one parenthetical citation, split at „;", each with
+// its author part located inside paragraph.text: { start, authors }.
+function citationSegments(citation) {
+  const segments = [];
+  let offset = citation.index + 1;
+  for (const segment of citation.inner.split(";")) {
+    const dateMatch = segment.match(SEGMENT_DATE_RE);
+    const authorsPart = dateMatch ? segment.slice(0, dateMatch.index) : segment;
+    const leading = authorsPart.match(/^\s*/)[0].length;
+    const prefix = authorsPart.slice(leading).match(CITATION_PREFIX_RE)?.[0].length ?? 0;
+    const authors = authorsPart.slice(leading + prefix).trimEnd();
+    segments.push({ start: offset + leading + prefix, authors, text: segment.trim() });
+    offset += segment.length + 1;
+  }
+  return segments;
+}
+
+// Whether a span of a line is part of an in-text citation: inside a
+// parenthetical citation, or right before a year in parentheses.
+function isInCitation(paragraph, citations, index, length) {
+  return (
+    citations.some((c) => index > c.index && index < c.index + c.raw.length) ||
+    FOLLOWED_BY_YEAR_RE.test(paragraph.text.slice(index + length))
+  );
+}
+
+// et al. from three authors on (APA 7; GZ, HD), never „u. a.", and spelled
+// "et al.".
 function checkCitationEtAl(extracted, referencesHeading) {
   const id = "citation-et-al";
-  const expected = 'Write "et al." with a period after "al" only — not "et. al.", "et al", or "etal".';
-  const bodyText = getBodyText(extracted, referencesHeading);
-  const issues = [];
+  const findings = [];
+  let applicable = 0;
 
-  // Malformed variants near a year (to avoid flagging random prose)
-  const badEtAlForms = [
-    { re: /\bet\.\s+al\.?\b/g, label: 'Use "et al." not "et. al."' },
-    { re: /\betal\b/g, label: 'Use "et al." not "etal"' },
-    { re: /\bet\s+al\b(?!\.)/g, label: 'Write "et al." with a period: "et al."' },
-  ];
+  for (const p of getBodyParagraphs(extracted, referencesHeading)) {
+    const citations = parentheticalCitations(p).filter((c) => !PERSONAL_COMMUNICATION_RE.test(c.inner));
 
-  for (const { re, label } of badEtAlForms) {
-    let m;
-    while ((m = re.exec(bodyText)) !== null) {
-      const context = bodyText.slice(Math.max(0, m.index - 20), m.index + m[0].length + 20);
-      if (/\d{4}|n\.\s?d\./.test(context)) {
-        issues.push(`${label} — found near: "…${context.trim()}…"`);
+    for (const citation of citations) {
+      for (const segment of citationSegments(citation)) {
+        applicable += 1;
+        const names = segment.authors.split(AUTHOR_SEPARATOR_RE);
+        if (names.length >= 3 && names.every((name) => ONE_AUTHOR_RE.test(name))) {
+          findings.push(findingInParagraph(id, "all-authors", p, segment.start, segment.authors.length));
+        }
+      }
+    }
+    for (const match of p.text.matchAll(ALL_AUTHORS_IN_RUNNING_TEXT_RE)) {
+      if (isInsideParentheses(p.text, match.index)) continue;
+      applicable += 1;
+      findings.push(findingInParagraph(id, "all-authors", p, match.index, match[0].length));
+    }
+    for (const [re, kind] of [[U_A_RE, "u-a"], [MALFORMED_ET_AL_RE, "malformed"]]) {
+      for (const match of p.text.matchAll(re)) {
+        if (!isInCitation(p, citations, match.index, match[0].length)) continue;
+        findings.push(findingInParagraph(id, kind, p, match.index, match[0].length));
       }
     }
   }
 
-  if (issues.length === 0) {
-    return {
-      id, status: "pass", passed: true, expected, expectedText: expected,
-      foundText: '"et al." formatting appears correct.',
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "et al. OK", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
-    };
-  }
-
-  return {
-    id, status: "fail", passed: false, expected, expectedText: expected,
-    foundText: `${issues.length} instance${issues.length === 1 ? "" : "s"} of malformed "et al." detected.`,
-    applicable: issues.length, checked: issues.length, matched: 0,
-    failed: issues.length, unknown: 0, found: `${issues.length} et al. issue(s)`,
-    applicableParagraphs: 0, details: issues,
-    howToFix: getHowToFix(id), resources: [APA_IN_TEXT_FORMAT_RESOURCE],
-  };
+  return citationRuleResult(id, findings, applicable);
 }
 
 function checkCitationComma(extracted, referencesHeading) {

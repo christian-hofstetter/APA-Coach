@@ -189,10 +189,36 @@ const rules = {
     name: "Schreibweise von „et al.“",
     category: "citations",
     howToFix: [
-        "Write \"et al.\" with a period after \"al\" and no period after \"et\": et al.",
-        "Do not write \"et. al.\", \"et al\", \"etal\", or \"et. al\".",
-        "\"et al.\" is used in citations when a work has 3 or more authors.",
+        "Ab drei Autorinnen oder Autoren nennst du nur den ersten Namen und „et al.“: (Wanek et al., 2009) oder Funke et al. (2013).",
+        "Schreibe „et al.“ mit einem Punkt nur nach „al“ – nicht „et. al.“, „et al“ oder „etal“.",
+        "Verwende „et al.“, nicht „u. a.“.",
+        "Hinweis: Haben zwei Quellen denselben Erstautor, nennst du so viele Namen, bis die Zitation eindeutig ist: (Rubin, Bowker et al., 2011).",
     ],
+    card: {
+      expected: "Ab drei Autorinnen oder Autoren steht nur der erste Name mit „et al.“ (nicht „u. a.“).",
+      foundPass: "„et al.“ steht in allen Zitationen richtig.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Stelle verwendet „et al.“ nicht richtig."
+          : `${count} Stellen verwenden „et al.“ nicht richtig.`,
+    },
+    findings: {
+      "all-authors": {
+        message: "Ab drei Autorinnen oder Autoren nennst du nach APA 7 nur den ersten Namen und „et al.“.",
+        howToFix: "Kürze die Namen auf den ersten Namen und „et al.“.",
+        example: (text) => `${text.split(/\s*,\s*|\s+(?:&|und|and)\s+/u)[0]} et al.`,
+      },
+      "u-a": {
+        message: "Auch in deutschen Texten steht in Zitationen „et al.“, nicht „u. a.“.",
+        howToFix: "Ersetze „u. a.“ durch „et al.“.",
+        example: "et al.",
+      },
+      malformed: {
+        message: "„et al.“ hat nur nach „al“ einen Punkt.",
+        howToFix: "Schreibe „et al.“.",
+        example: "et al.",
+      },
+    },
   },
   "citation-comma": {
     name: "Komma zwischen Autor und Jahr",

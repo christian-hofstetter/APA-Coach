@@ -74,3 +74,40 @@ test("„und“ between umlaut names inside parentheses is found at the right of
   const finding = assertOneFinding(text, "citation-ampersand", "und-in-parentheses", "(Müller und Özdemir, 2020)");
   assert.equal(finding.example, "(Müller & Özdemir, 2020)");
 });
+
+// ─── et al. from three authors ──────────────────────────────────────────────
+
+const ET_AL_CORRECT = [
+  "Auch andere Autoren vertraten diese Auffassung (Wanek et al., 2009).",
+  "Funke et al. (2013) haben die Richtlinien formuliert.",
+  "Bei gleichen Erstautoren werden mehr Namen genannt (Rubin, Bowker et al., 2011; Rubin, Coplan et al., 2011).",
+  "Zwei Autoren werden immer genannt (Schreiner & Tischler, 2006).",
+].join("\n");
+
+test("et al. from three authors and both names for two authors give no Findings (GZ, HD Fall 3a/3b)", () => {
+  assertNoFindings(ET_AL_CORRECT, "citation-et-al");
+});
+
+test("three authors written out in parentheses are a Finding on the names, corrected to et al.", () => {
+  const text = ET_AL_CORRECT.replace("(Wanek et al., 2009)", "(Wanek, Huber & Moser, 2009)");
+  const finding = assertOneFinding(text, "citation-et-al", "all-authors", "Wanek, Huber & Moser");
+  assert.equal(finding.example, "Wanek et al.");
+});
+
+test("three authors written out in running text are a Finding on the names, corrected to et al.", () => {
+  const text = ET_AL_CORRECT.replace("Funke et al. (2013)", "Funke, Baumann und Reuschenbach (2013)");
+  const finding = assertOneFinding(text, "citation-et-al", "all-authors", "Funke, Baumann und Reuschenbach");
+  assert.equal(finding.example, "Funke et al.");
+});
+
+test("„u. a.“ instead of et al. is a Finding, corrected to et al.", () => {
+  const text = ET_AL_CORRECT.replace("(Wanek et al., 2009)", "(Wanek u. a., 2009)");
+  const finding = assertOneFinding(text, "citation-et-al", "u-a", "u. a.");
+  assert.equal(finding.example, "et al.");
+});
+
+test("a malformed „et. al.“ is a Finding at exactly that span", () => {
+  const text = ET_AL_CORRECT.replace("Funke et al. (2013)", "Funke et. al. (2013)");
+  const finding = assertOneFinding(text, "citation-et-al", "malformed", "et. al.");
+  assert.equal(finding.example, "et al.");
+});
