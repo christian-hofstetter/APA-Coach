@@ -104,7 +104,7 @@ test("a full first name with an umlaut is shortened to its first letter", () => 
   const reference = "Müller, Jürgen (2020). Titel der Studie. Hogrefe. https://doi.org/10.1000/xyz123";
   const authors = ruleResult(pasted("Text.", [reference]), "reference-authors");
   assert.equal(authors.status, "fail");
-  assert.deepEqual(authors.details, ['Full name used instead of initial — write "Müller, J." not "Müller, Jürgen"']);
+  assert.deepEqual(authors.findings.map((f) => [f.text, f.example]), [["Jürgen", "J."]]);
 });
 
 test("a second author with a particle is split off as its own author", () => {

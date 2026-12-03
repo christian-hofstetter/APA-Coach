@@ -36,14 +36,6 @@ const APA_REFERENCE_FORMAT_RESOURCE = {
   label: "APA Style: Reference Examples",
   url: "https://apastyle.apa.org/style-grammar-guidelines/references/examples",
 };
-const APA_AUTHORS_RESOURCE = {
-  label: "APA Style: Author Format",
-  url: "https://apastyle.apa.org/style-grammar-guidelines/references/elements-list-entry",
-};
-const APA_DOI_FORMAT_RESOURCE = {
-  label: "APA Style: DOIs and URLs",
-  url: "https://apastyle.apa.org/style-grammar-guidelines/references/dois-urls",
-};
 const UNAPPROVED_DOMAINS = [
   "123helpme.com","a1-termpaper.com","academic-papers.blogspot.com","academized.com",
   "activant.in","advancedwriters.com","affordablepapers.com","algebra.com",
@@ -504,16 +496,6 @@ function isDomainOnlyUrl(url) {
   }
 }
 
-function extractVisibleUrls(text) {
-  return (text.match(/https?:\/\/[^\s,)<>]+/gi) || []);
-}
-
-function groupHasDomainOnlyUrl(group) {
-  const combined = group.map((p) => p.text).join(" ");
-  if (extractVisibleUrls(combined).some(isDomainOnlyUrl)) return true;
-  return group.some((p) => p.hyperlinkUrls && p.hyperlinkUrls.some(isDomainOnlyUrl));
-}
-
 function groupReferenceEntries(referenceParagraphs) {
   const groups = [];
   for (const paragraph of referenceParagraphs) {
@@ -951,50 +933,33 @@ function checkUnconvertedMarkup(extracted) {
   };
 }
 
-function checkReferenceShortLinks(extracted, referencesHeading) {
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const groups = groupReferenceEntries(referenceParagraphs);
+// Every visible URL in a Reference entry, without trailing sentence punctuation.
+function findEntryUrls(entry) {
+  return [...entry.text.matchAll(/https?:\/\/[^\s,)<>]+/giu)].map((match) => {
+    const url = match[0].replace(/[.;:]+$/, "");
+    return { url, index: match.index, length: url.length };
+  });
+}
 
-  if (groups.length === 0) {
-    return {
-      id: "reference-short-link",
-      status: "review", passed: false,
-      expected: "Each reference URL should link directly to the specific article or page, not just the website homepage.",
-      expectedText: "Each reference URL should link directly to the specific article or page, not just the website homepage.",
-      foundText: "APA Coach could not find any reference entries to check for short links.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "No references found", applicableParagraphs: 0,
-      details: [], howToFix: [], resources: [], missingItems: [], missingItemsLabel: "",
-    };
+// A Rule that flags single URLs of the Reference entries: those for which
+// `isFlagged(url)` holds are Findings of `kind`.
+function checkEntryUrls(id, kind, extracted, referencesHeading, isFlagged) {
+  const entries = getReferenceEntryLines(extracted, referencesHeading);
+  if (entries.length === 0) return noReferenceEntriesResult(id);
+  const findings = [];
+  const flaggedEntries = [];
+  for (const entry of entries) {
+    const flagged = findEntryUrls(entry).filter(({ url }) => isFlagged(url));
+    for (const { index, length } of flagged) findings.push(findingInEntry(id, kind, entry, index, length));
+    if (flagged.length > 0) flaggedEntries.push(entry);
   }
+  return finishEntryRule(id, entries, flaggedEntries, findings);
+}
 
-  const shortLinkGroups = groups.filter(groupHasDomainOnlyUrl);
-  const status = shortLinkGroups.length === 0 ? "pass" : "fail";
-  const total = groups.length;
-
-  const missingItems = shortLinkGroups.map((g) =>
-    g[0].text.length > 80 ? g[0].text.substring(0, 80) + "…" : g[0].text,
-  );
-
-  return {
-    id: "reference-short-link",
-    status, passed: status === "pass",
-    expected: "Each reference URL should link directly to the specific article or page, not just the website homepage.",
-    expectedText: "Each reference URL should link directly to the specific article or page, not just the website homepage.",
-    foundText:
-      status === "pass"
-        ? `All ${total} references with URLs appear to link to a specific page.`
-        : `${shortLinkGroups.length} of ${total} reference${total === 1 ? "" : "s"} appear to use a domain-only URL (e.g., https://www.example.com) instead of a direct link to the article.`,
-    applicable: total, checked: total, matched: total - shortLinkGroups.length,
-    failed: shortLinkGroups.length, unknown: 0,
-    found: status === "pass" ? "No short links detected" : `${shortLinkGroups.length} reference(s) use a domain-only URL`,
-    applicableParagraphs: referenceParagraphs.length,
-    details: missingItems.map((item) => `Short link: "${item}"`),
-    howToFix: status === "fail" ? getHowToFix("reference-short-link") : [],
-    resources: [],
-    missingItems: status === "fail" ? missingItems : [],
-    missingItemsLabel: "References with domain-only URLs:",
-  };
+// A URL that only names the website ("https://www.scribbr.com/") rather than
+// the page that was cited.
+function checkReferenceShortLinks(extracted, referencesHeading) {
+  return checkEntryUrls("reference-short-link", "domain-only", extracted, referencesHeading, isDomainOnlyUrl);
 }
 
 function urlMatchesUnapproved(url) {
@@ -1006,52 +971,12 @@ function urlMatchesUnapproved(url) {
   }
 }
 
-function groupHasUnapprovedSource(group) {
-  const combined = group.map((p) => p.text).join(" ");
-  if (extractVisibleUrls(combined).some(urlMatchesUnapproved)) return true;
-  return group.some((p) => p.hyperlinkUrls && p.hyperlinkUrls.some(urlMatchesUnapproved));
-}
-
+// Websites that are not citable academic sources (upstream's list: essay
+// mills, homework-help and Q&A sites, wikis).
 function checkUnapprovedSources(extracted, referencesHeading) {
-  const id = "unapproved-source";
-  const expected = "References must use sources approved for academic use at AIU.";
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const groups = groupReferenceEntries(referenceParagraphs);
-
-  if (groups.length === 0) {
-    return {
-      id, status: "review", passed: false,
-      expected, expectedText: expected,
-      foundText: "APA Coach could not find any reference entries to check.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "No references found", applicableParagraphs: 0,
-      details: [], howToFix: [], resources: [], missingItems: [], missingItemsLabel: "",
-    };
-  }
-
-  const badGroups = groups.filter(groupHasUnapprovedSource);
-  const status = badGroups.length === 0 ? "pass" : "fail";
-  const missingItems = badGroups.map((g) =>
-    g[0].text.length > 80 ? g[0].text.substring(0, 80) + "…" : g[0].text,
-  );
-
-  return {
-    id, status, passed: status === "pass",
-    expected, expectedText: expected,
-    foundText: status === "pass"
-      ? `All ${groups.length} references appear to use approved sources.`
-      : `${badGroups.length} of ${groups.length} reference${groups.length === 1 ? "" : "s"} use a source that is not approved for academic use at AIU.`,
-    applicable: groups.length, checked: groups.length,
-    matched: groups.length - badGroups.length, failed: badGroups.length, unknown: 0,
-    found: status === "pass" ? "No unapproved sources detected" : `${badGroups.length} unapproved source(s) found`,
-    applicableParagraphs: referenceParagraphs.length,
-    details: missingItems.map((item) => `Unapproved source: "${item}"`),
-    howToFix: status === "fail" ? getHowToFix(id) : [],
-    resources: [],
-    missingItems: status === "fail" ? missingItems : [],
-    missingItemsLabel: "References using unapproved sources:",
-  };
+  return checkEntryUrls("unapproved-source", "unapproved-domain", extracted, referencesHeading, urlMatchesUnapproved);
 }
+
 
 // ─── Phase 2: Reference facet checks ────────────────────────────────────────
 
@@ -1065,281 +990,218 @@ const FULL_NAME_RE = new RegExp(`${WORD_START}\\p{L}{2,}(?!\\.)`, "u");
 // A single capital initial without its period ("J" rather than "J.").
 const MISSING_INITIAL_PERIOD_RE = new RegExp(`${WORD_START}\\p{Lu}(?!\\.)`, "u");
 
-function checkReferenceAuthors(extracted, referencesHeading) {
-  const id = "reference-authors";
-  const expected = 'APA requires authors in "Last, F. M." format with "&" (not "and") before the final author.';
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
-
-  if (entryParagraphs.length === 0) {
-    return {
-      id, status: "review", passed: false, expected, expectedText: expected,
-      foundText: "APA Coach could not find reference entries to check author formatting.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "No references found", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
-    };
-  }
-
-  const failures = [];
-  const unknowns = [];
-  const details = [];
-  const missingItems = [];
-
-  for (const p of entryParagraphs) {
-    const parsed = parseReferenceEntry(p);
-    if (!parsed.authorsRaw) { unknowns.push(p); continue; }
-    const authors = parsed.authorsRaw;
-    const preview = authors.length > 70 ? authors.slice(0, 70) + "…" : authors;
-    const refLabel = parsed.authorsRaw.split(",")[0] + (parsed.year ? ` (${parsed.year})` : "");
-    let failed = false;
-    let failureDetail = null;
-
-    if (/,\s+and\s+\p{L}/iu.test(authors)) {
-      failures.push(p);
-      failureDetail = `Use "&" instead of "and" between authors: "${preview}"`;
-      details.push(failureDetail);
-      failed = true;
-    }
-    if (/\bet\.?\s*al\.?\b/i.test(authors)) {
-      if (!failed) failures.push(p);
-      failureDetail = `"et al." should not appear in a reference entry — list all authors or use the 21+ format.`;
-      details.push(failureDetail);
-      failed = true;
-    }
-
-    // Check each individual author token.
-    // APA separates authors with ", " (and ", & " before the last), so the boundary between
-    // two authors always looks like: <initial>., <LastName>... or <initial>. & <LastName>...
-    // Lookbehind keeps the period with the token so "S." doesn't become "S" (false positive).
-    const authorTokens = authors.split(AUTHOR_BOUNDARY_RE);
-    for (const token of authorTokens) {
-      const trimmed = token.trim();
-      if (!trimmed) continue;
-
-      // Expect "Last, I." or "Last, I. M." — must have a comma
-      const commaIdx = trimmed.indexOf(",");
-      if (commaIdx === -1) continue; // can't check without comma
-
-      const lastName = trimmed.slice(0, commaIdx).trim();
-      const initialsRaw = trimmed.slice(commaIdx + 1).trim();
-
-      // "First Last" format: last name contains a space, suggesting the whole author
-      // string is in First Last order rather than Last, F. order
-      if (/\s/.test(lastName) && !STARTS_WITH_PARTICLE_RE.test(lastName)) {
-        if (!failed) failures.push(p);
-        failureDetail = `Authors appear to be listed first-name first — use "Last, F." format instead.`;
-        details.push(failureDetail);
-        failed = true;
-        break;
-      }
-
-      // All-caps last name: e.g. HALLETT
-      if (lastName.length > 1 && lastName === lastName.toUpperCase() && /^\p{Lu}/u.test(lastName)) {
-        if (!failed) failures.push(p);
-        const titleCased = lastName[0] + lastName.slice(1).toLowerCase();
-        failureDetail = `Last name is all caps — write "${titleCased}" not "${lastName}"`;
-        details.push(failureDetail);
-        failed = true;
-        break;
-      }
-
-      // Last name doesn't start with uppercase — allow lowercase particles (da, de, di, van, von, le, la, etc.)
-      if (lastName.length > 0 && !/^\p{Lu}/u.test(lastName)) {
-        const hasParticle = /^(?:da|de|del|della|di|do|dos|du|van|van der|von|le|la|l'|al|bin|binti|bt)\s+\p{Lu}/iu.test(lastName);
-        if (!hasParticle) {
-          if (!failed) failures.push(p);
-          failureDetail = `Last name should start with a capital letter: "${lastName}" in "${preview}"`;
-          details.push(failureDetail);
-          failed = true;
-          break;
-        }
-      }
-
-      // Full first name instead of initial: a word of 2+ letters with no trailing period
-      // e.g. "Scharon" or "Jane" — match a word that is 2+ alpha chars
-      if (FULL_NAME_RE.test(initialsRaw)) {
-        // Allow "Jr." or "Sr." suffixes — ignore those
-        const withoutSuffix = initialsRaw.replace(/\b(Jr|Sr|II|III|IV)\b\.?/gi, "").trim();
-        if (FULL_NAME_RE.test(withoutSuffix)) {
-          const fullNameMatch = withoutSuffix.match(FULL_NAME_RE);
-          const fullName = fullNameMatch ? fullNameMatch[0] : initialsRaw.trim();
-          const suggested = `${lastName}, ${fullName[0].toUpperCase()}.`;
-          if (!failed) failures.push(p);
-          failureDetail = `Full name used instead of initial — write "${suggested}" not "${lastName}, ${fullName}"`;
-          details.push(failureDetail);
-          failed = true;
-          break;
-        }
-      }
-
-      // Missing period after an initial: a single uppercase letter not followed by a period
-      // e.g. "J R" or "J," or trailing "J"
-      if (MISSING_INITIAL_PERIOD_RE.test(initialsRaw)) {
-        if (!failed) failures.push(p);
-        failureDetail = `Initial is missing a period — use "J." not "J": "${preview}"`;
-        details.push(failureDetail);
-        failed = true;
-        break;
-      }
-
-      // Missing space between initials: "J.R." should be "J. R."
-      if (/\.\p{Lu}/u.test(initialsRaw)) {
-        if (!failed) failures.push(p);
-        failureDetail = `Missing space between initials — use "J. R." not "J.R.": "${preview}"`;
-        details.push(failureDetail);
-        failed = true;
-        break;
-      }
-    }
-
-    if (failed && failureDetail) {
-      missingItems.push(`${refLabel}: ${failureDetail}`);
-    }
-  }
-
-  const foundText =
-    failures.length > 0
-      ? `${failures.length} reference${failures.length === 1 ? "" : "s"} appear to have author formatting issues.`
-      : unknowns.length > 0
-        ? "APA Coach could not verify author format for some references — please review manually."
-        : "Reference author formatting appears correct.";
-
+// The result of a Reference entry Rule when there are no entries to check.
+function noReferenceEntriesResult(id, foundText) {
+  const card = ruleText(id).card;
   return {
-    ...finishCheck(id, expected, foundText, entryParagraphs, failures, unknowns, details,
-      getHowToFix(id), [APA_AUTHORS_RESOURCE]),
-    missingItems: missingItems.length > 0 ? missingItems : [],
-    missingItemsLabel: missingItems.length > 0 ? "Author formatting issues:" : "",
+    id, status: "review", passed: false, expected: card.expected, expectedText: card.expected,
+    foundText: foundText ?? card.foundNone,
+    applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
+    found: foundText ?? card.foundNone, applicableParagraphs: 0,
+    details: [], howToFix: [], resources: [], missingItems: [], missingItemsLabel: "", findings: [],
   };
 }
 
+// Splits `text` at every match of the global regex `boundaryRe`, keeping each
+// piece's offset in `text`.
+function splitWithOffsets(text, boundaryRe) {
+  const pieces = [];
+  let start = 0;
+  for (const match of text.matchAll(boundaryRe)) {
+    pieces.push({ text: text.slice(start, match.index), index: start });
+    start = match.index + match[0].length;
+  }
+  pieces.push({ text: text.slice(start), index: start });
+  return pieces;
+}
+
+// Where one author ends and the next begins, including a wrong „und“/„and“
+// before the last author (flagged separately), so each author is checked alone.
+const AUTHOR_TOKEN_SPLIT_RE = new RegExp(
+  `${AUTHOR_BOUNDARY_RE.source}|(?<=\\p{Lu}\\.),?\\s+(?:and|und)\\s+(?=\\p{Lu}|${PARTICLE}\\s+\\p{Lu})`,
+  "gu",
+);
+// „and“ or „und“ between two authors, right after an initial: "Müller, A., und Schäfer".
+const AUTHOR_AND_WORD_RE = new RegExp(`(?<=\\p{Lu}\\.,?\\s+)(?:and|und)(?=\\s+(?:\\p{Lu}|${PARTICLE}\\s+\\p{Lu}))`, "gu");
+// „&“ right after an initial with no comma in between: "Müller, A. & Schäfer".
+const AMPERSAND_WITHOUT_COMMA_RE = /(?<!\p{L})\p{Lu}\.\s*&/gu;
+const ET_AL_RE = new RegExp(`${WORD_START}et\\.?\\s*al\\.?`, "gu");
+const NAME_SUFFIX_RE = /(?<!\p{L})(?:Jr|Sr|II|III|IV)(?!\p{L})\.?/gu;
+const MISSING_INITIAL_SPACE_RE = /\p{Lu}\.(?:\p{Lu}\.?)+/u;
+
+// The first problem in one author ("Müller, J." is right), as [kind, index,
+// length] relative to the author token, or null.
+function findAuthorTokenProblem(token) {
+  const commaIdx = token.indexOf(",");
+  if (commaIdx === -1) return null; // a group author or unparseable: nothing to check
+  const lastName = token.slice(0, commaIdx).trim();
+  const lastNameIdx = token.indexOf(lastName);
+  const initialsIdx = commaIdx + 1;
+  // The initials end at the next comma: "Schultheiß, J, Petermann, F." was not
+  // split into two authors (no period after "J"), and "Petermann" is not an initial.
+  const nextComma = token.indexOf(",", initialsIdx);
+  const initialsRaw = token.slice(initialsIdx, nextComma === -1 ? undefined : nextComma);
+
+  if (/\s/.test(lastName) && !STARTS_WITH_PARTICLE_RE.test(lastName)) {
+    return ["first-name-first", lastNameIdx, lastName.length];
+  }
+  // All capitals ("SCHULTHEIß": ß has no capital in common use, so it is ignored).
+  if (/^\p{Lu}{2}/u.test(lastName) && !/\p{Ll}/u.test(lastName.replace(/ß/g, ""))) {
+    return ["all-caps-surname", lastNameIdx, lastName.length];
+  }
+  if (lastName.length > 0 && !/^\p{Lu}/u.test(lastName) && !STARTS_WITH_PARTICLE_RE.test(lastName)) {
+    return ["lowercase-surname", lastNameIdx, lastName.length];
+  }
+  // Full first name instead of an initial ("Jürgen" rather than "J."); name
+  // suffixes like "Jr." are allowed.
+  const withoutSuffix = initialsRaw.replace(NAME_SUFFIX_RE, (m) => " ".repeat(m.length));
+  const fullName = withoutSuffix.match(FULL_NAME_RE);
+  if (fullName) return ["full-first-name", initialsIdx + fullName.index, fullName[0].length];
+  const noPeriod = withoutSuffix.match(MISSING_INITIAL_PERIOD_RE);
+  if (noPeriod) return ["missing-initial-period", initialsIdx + noPeriod.index, noPeriod[0].length];
+  const noSpace = initialsRaw.match(MISSING_INITIAL_SPACE_RE);
+  if (noSpace) return ["missing-initial-space", initialsIdx + noSpace.index, noSpace[0].length];
+  return null;
+}
+
+function checkReferenceAuthors(extracted, referencesHeading) {
+  const id = "reference-authors";
+  const entries = getReferenceEntryLines(extracted, referencesHeading);
+  if (entries.length === 0) return noReferenceEntriesResult(id);
+
+  const unknowns = [];
+  const findings = [];
+  const flaggedEntries = [];
+
+  for (const entry of entries) {
+    const parsed = parseReferenceEntry(entry);
+    if (!parsed.authorsRaw) { unknowns.push(entry); continue; }
+    const authors = parsed.authorsRaw;
+    // parseReferenceEntry trims the entry, so the authors start after its indent.
+    const authorsStart = entry.text.length - entry.text.trimStart().length;
+    const entryFindings = [];
+    const flag = (kind, index, length) =>
+      entryFindings.push(findingInEntry(id, kind, entry, authorsStart + index, length));
+
+    for (const m of authors.matchAll(AUTHOR_AND_WORD_RE)) flag("and-instead-of-ampersand", m.index, m[0].length);
+    for (const m of authors.matchAll(AMPERSAND_WITHOUT_COMMA_RE)) flag("missing-comma-before-ampersand", m.index, m[0].length);
+    for (const m of authors.matchAll(ET_AL_RE)) flag("et-al", m.index, m[0].length);
+
+    for (const token of splitWithOffsets(authors, AUTHOR_TOKEN_SPLIT_RE)) {
+      const problem = findAuthorTokenProblem(token.text);
+      if (problem) {
+        const [kind, index, length] = problem;
+        flag(kind, token.index + index, length);
+      }
+    }
+    entryFindings.sort((a, b) => a.start - b.start);
+    findings.push(...entryFindings);
+    if (entryFindings.length > 0) flaggedEntries.push(entry);
+  }
+
+  return finishEntryRule(id, entries, flaggedEntries, findings, unknowns);
+}
+
+
+// The year in parentheses after the authors: "(2019)", "(1983a)",
+// "(2020, 8. Oktober)", "(n. d.)".
+const REFERENCE_YEAR_RE = /\((\d{4}[a-z]?|n\.\s?d\.)(?:,\s*[^)]+)?\)/u;
+
 function checkReferenceYear(extracted, referencesHeading) {
   const id = "reference-year-format";
-  const expected = "APA requires the year in parentheses followed by a period: (2020). Title…";
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
+  const entries = getReferenceEntryLines(extracted, referencesHeading);
+  if (entries.length === 0) return noReferenceEntriesResult(id);
 
-  if (entryParagraphs.length === 0) {
-    return {
-      id, status: "review", passed: false, expected, expectedText: expected,
-      foundText: "No reference entries found.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "No references", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
-    };
-  }
-
-  const failures = [];
+  const findings = [];
+  const flaggedEntries = [];
   const unknowns = [];
-  const details = [];
-  const missingItems = [];
-  let missingParensCount = 0;
-  let missingPeriodCount = 0;
 
-  for (const p of entryParagraphs) {
-    const yearM = p.text.match(/\((\d{4}[a-z]?|n\.\s?d\.)(?:,\s*[^)]+)?\)/);
-    if (!yearM) {
-      const bareYearM = p.text.match(BARE_YEAR_FALLBACK_RE);
-      if (bareYearM) {
-        failures.push(p);
-        missingParensCount += 1;
-        const preview = p.text.length > 70 ? p.text.slice(0, 70) + "…" : p.text;
-        details.push(`Year "${bareYearM[1]}" should be in parentheses: (${bareYearM[1]}). — found: "${preview}"`);
-        const parsed = parseReferenceEntry(p);
-        const authorLabel = parsed.authorsRaw ? `${parsed.authorsRaw.split(",")[0]}: ` : "";
-        missingItems.push(`${authorLabel}"${preview}"`);
-      } else {
-        unknowns.push(p);
-      }
+  for (const entry of entries) {
+    const year = entry.text.match(REFERENCE_YEAR_RE);
+    if (!year) {
+      // "Brockett, O. P. 1987. History …": flag the year with its period.
+      const bareYear = entry.text.match(BARE_YEAR_FALLBACK_RE);
+      if (!bareYear) { unknowns.push(entry); continue; }
+      const periodIdx = entry.text.indexOf(".", bareYear.index + bareYear[1].length);
+      findings.push(findingInEntry(id, "missing-parentheses", entry, bareYear.index, periodIdx + 1 - bareYear.index));
+      flaggedEntries.push(entry);
       continue;
     }
-    const afterParen = p.text.slice(yearM.index + yearM[0].length);
-    if (afterParen.trim().length > 0 && !/^\s*\./.test(afterParen)) {
-      failures.push(p);
-      missingPeriodCount += 1;
-      const preview = p.text.length > 70 ? p.text.slice(0, 70) + "…" : p.text;
-      details.push(`Missing period after year "(${yearM[1]})": "${preview}"`);
-      const parsed = parseReferenceEntry(p);
-      const authorLabel = parsed.authorsRaw
-        ? `${parsed.authorsRaw.split(",")[0]}${parsed.year ? ` (${parsed.year})` : ""}: `
-        : "";
-      missingItems.push(`${authorLabel}"${preview}"`);
+    const afterYear = entry.text.slice(year.index + year[0].length);
+    if (afterYear.trim().length > 0 && !/^\s*\./.test(afterYear)) {
+      findings.push(findingInEntry(id, "missing-period", entry, year.index, year[0].length));
+      flaggedEntries.push(entry);
     }
   }
 
-  const foundText =
-    failures.length > 0
-      ? [
-          missingParensCount > 0
-            ? `${missingParensCount} reference${missingParensCount === 1 ? "" : "s"} ${missingParensCount === 1 ? "is" : "are"} missing parentheses around the year.`
-            : null,
-          missingPeriodCount > 0
-            ? `${missingPeriodCount} reference${missingPeriodCount === 1 ? "" : "s"} appear to be missing a period after the year.`
-            : null,
-        ].filter(Boolean).join(" ")
-      : unknowns.length > 0
-        ? "APA Coach could not verify year format for some references."
-        : "Reference year formatting appears correct.";
+  return finishEntryRule(id, entries, flaggedEntries, findings, unknowns);
+}
 
-  return {
-    ...finishCheck(id, expected, foundText, entryParagraphs, failures, unknowns, details,
-      getHowToFix(id), [APA_REFERENCE_FORMAT_RESOURCE]),
-    missingItems: missingItems.length > 0 ? missingItems : [],
-    missingItemsLabel: missingItems.length > 0 ? "References with year format issues:" : "",
-  };
+// Sort key of a Reference entry's authors, following the Heidelberg (2020)
+// guide: umlauts sort as their base letter (ä = a, ö = o, ü = u, ß = ss);
+// all authors count, letter by letter with "nothing before something", so a
+// single author comes before the same author with co-authors; a particle
+// written as part of the surname ("von Goethe, J. W.") counts like any other
+// letter of it ("Artikel und Präpositionen werden berücksichtigt, sofern sie
+// zum Nachnamen gehören").
+function authorSortKey(authorsRaw) {
+  return stripDiacritics(authorsRaw.replace(/\((?:Hrsg|Eds?)\.\)/g, " "))
+    .replace(/ß/g, "ss")
+    .toLowerCase()
+    .replace(new RegExp(`${WORD_START}(?:and|und)(?!\\p{L})`, "gu"), " ")
+    .replace(/[^\p{L}]+/gu, " ")
+    .trim();
+}
+
+// Older works first; entries without a date („n. d.“) before dated ones.
+function yearSortKey(year) {
+  return !year || year === "n.d." ? "0000" : year;
+}
+
+// The first author's surname as it stands at the start of the entry: the text
+// before the first comma, or the whole author part for a group author.
+function firstAuthorSpan(entry, authorsRaw) {
+  const start = entry.text.length - entry.text.trimStart().length;
+  const commaIdx = authorsRaw.indexOf(",");
+  const surname = (commaIdx > 0 ? authorsRaw.slice(0, commaIdx) : authorsRaw).replace(/\.$/, "").trim();
+  return { index: start, length: surname.length, surname };
 }
 
 function checkReferencesAlphabeticalOrder(extracted, referencesHeading) {
   const id = "reference-list-alphabetical-order";
-  const expected = "APA requires references to be listed in alphabetical order by the first author's last name.";
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
+  const card = ruleText(id).card;
+  const entries = getReferenceEntryLines(extracted, referencesHeading);
+  if (entries.length < 2) return noReferenceEntriesResult(id, entries.length === 0 ? card.foundNone : card.foundOne);
 
-  if (entryParagraphs.length < 2) {
+  const keyed = entries.map((entry) => {
+    const parsed = parseReferenceEntry(entry);
+    const authorsRaw = (parsed.authorsRaw || "").trim();
     return {
-      id, status: "review", passed: false, expected, expectedText: expected,
-      foundText: entryParagraphs.length === 0
-        ? "No reference entries found."
-        : "Only one reference entry found — alphabetical order cannot be verified.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "Too few entries", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
+      entry,
+      authorsKey: authorSortKey(authorsRaw),
+      yearKey: yearSortKey(parsed.year),
+      span: firstAuthorSpan(entry, authorsRaw),
     };
-  }
-
-  const keyed = entryParagraphs.map(p => {
-    const parsed = parseReferenceEntry(p);
-    const raw = (parsed.authorsRaw || "").trim().replace(/\.\s*$/, "");
-    const commaIdx = raw.indexOf(",");
-    const sortKey = stripDiacritics(commaIdx > 0 ? raw.slice(0, commaIdx) : raw)
-      .toLowerCase()
-      .replace(/^[^\p{L}]+/u, "");
-    return { p, sortKey, text: p.text.trim() };
   });
+  const checkable = keyed.filter((e) => e.authorsKey.length > 0);
+  const unknowns = keyed.filter((e) => e.authorsKey.length === 0).map((e) => e.entry);
+  const compare = (a, b) =>
+    a.authorsKey < b.authorsKey ? -1 : a.authorsKey > b.authorsKey ? 1 : a.yearKey < b.yearKey ? -1 : a.yearKey > b.yearKey ? 1 : 0;
 
-  const checkable = keyed.filter(e => e.sortKey.length > 0);
-  const unknowns = keyed.filter(e => e.sortKey.length === 0).map(e => e.p);
-
-  const failures = [];
-  const details = [];
-
+  const findings = [];
+  const flaggedEntries = [];
   for (let i = 1; i < checkable.length; i++) {
     const prev = checkable[i - 1];
     const curr = checkable[i];
-    if (curr.sortKey < prev.sortKey) {
-      if (!failures.includes(curr.p)) failures.push(curr.p);
-      const prevPreview = prev.text.length > 50 ? prev.text.slice(0, 50) + "…" : prev.text;
-      const currPreview = curr.text.length > 50 ? curr.text.slice(0, 50) + "…" : curr.text;
-      details.push(`Out of order: "${currPreview}" should come before "${prevPreview}"`);
+    if (compare(curr, prev) < 0) {
+      findings.push(findingInEntry(id, "out-of-order", curr.entry, curr.span.index, curr.span.length, { before: prev.span.surname }));
+      flaggedEntries.push(curr.entry);
     }
   }
 
-  const foundText = failures.length > 0
-    ? `${failures.length} reference${failures.length === 1 ? " appears" : "s appear"} to be out of alphabetical order.`
-    : unknowns.length > 0
-      ? `Alphabetical order appears correct for ${checkable.length} ${checkable.length === 1 ? "entry" : "entries"}; ${unknowns.length} could not be verified.`
-      : "References appear to be in alphabetical order.";
-
-  return finishCheck(id, expected, foundText, entryParagraphs, failures, unknowns, details,
-    getHowToFix(id), [APA_REFERENCE_FORMAT_RESOURCE]);
+  return finishEntryRule(id, entries, flaggedEntries, findings, unknowns);
 }
+
 
 function checkReferencePunctuation(extracted, referencesHeading) {
   const id = "reference-punctuation";
@@ -1402,93 +1264,68 @@ function checkReferencePunctuation(extracted, referencesHeading) {
   };
 }
 
+// Outdated ways of writing a DOI, each flagged with its https://doi.org/ form.
+// Earlier patterns win where two overlap. The DOI itself ends at whitespace;
+// trailing sentence punctuation is not part of it.
+const OLD_DOI_FORMS = [
+  { kind: "doi-prefix", re: /(?<!\p{L})doi:\s*10\.\d{4,}\/\S+/giu },
+  { kind: "old-doi-url", re: /https?:\/\/dx\.doi\.org\/\S+|http:\/\/doi\.org\/\S+/giu },
+  { kind: "bare-doi", re: /(?<![\p{L}\p{N}/:.])10\.\d{4,}\/\S+/gu },
+];
+
 function checkReferenceDOIFormat(extracted, referencesHeading) {
   const id = "reference-doi-format";
-  const expected = 'APA requires DOIs as full URLs: https://doi.org/10.xxxx — not "doi:" or "http://dx.doi.org/".';
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
+  const entries = getReferenceEntryLines(extracted, referencesHeading);
+  if (entries.length === 0) return noReferenceEntriesResult(id);
 
-  if (entryParagraphs.length === 0) {
-    return {
-      id, status: "review", passed: false, expected, expectedText: expected,
-      foundText: "No reference entries found.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "No references", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
-    };
-  }
-
-  const failures = [];
-  const details = [];
-
-  for (const p of entryParagraphs) {
-    const text = p.text;
-    if (/\bdoi:\s*10\./i.test(text)) {
-      failures.push(p);
-      details.push(`Use "https://doi.org/10.xxx" not "doi:10.xxx" — found in: "${text.slice(0, 70)}"`);
-      continue;
-    }
-    if (/\bhttp:\/\/(?:dx\.)?doi\.org\//i.test(text)) {
-      failures.push(p);
-      details.push(`Use "https://doi.org/" not "http://dx.doi.org/" — found in: "${text.slice(0, 70)}"`);
-      continue;
-    }
-    // Bare DOI: 10.xxxx/... not already preceded by https://doi.org/ or doi:
-    const bareDoiMatch = text.match(/\b(10\.\d{4,}\/\S+)/);
-    if (bareDoiMatch) {
-      const before = text.slice(0, text.indexOf(bareDoiMatch[1]));
-      if (!/https?:\/\/(?:dx\.)?doi\.org\/$/i.test(before) && !/doi:\s*$/i.test(before)) {
-        const doi = bareDoiMatch[1].replace(/[.,;)]+$/, "");
-        failures.push(p);
-        details.push(`Bare DOI must be a full URL — replace "${doi}" with "https://doi.org/${doi}"`);
+  const findings = [];
+  const flaggedEntries = [];
+  for (const entry of entries) {
+    const spans = [];
+    for (const { kind, re } of OLD_DOI_FORMS) {
+      for (const match of entry.text.matchAll(re)) {
+        const length = match[0].replace(/[.,;)]+$/, "").length;
+        const overlaps = spans.some((s) => match.index < s.index + s.length && s.index < match.index + length);
+        if (!overlaps) spans.push({ kind, index: match.index, length });
       }
     }
+    spans.sort((a, b) => a.index - b.index);
+    for (const { kind, index, length } of spans) findings.push(findingInEntry(id, kind, entry, index, length));
+    if (spans.length > 0) flaggedEntries.push(entry);
   }
 
-  const foundText =
-    failures.length > 0
-      ? `${failures.length} reference${failures.length === 1 ? "" : "s"} use an outdated or incorrect DOI format.`
-      : "Reference DOI formatting appears correct.";
-
-  return finishCheck(id, expected, foundText, entryParagraphs, failures, [], details,
-    getHowToFix(id), [APA_DOI_FORMAT_RESOURCE]);
+  return finishEntryRule(id, entries, flaggedEntries, findings);
 }
+
+// APA 6 and English-language wording before a URL or around an access date.
+// „Zugriff am …“ and „Verfügbar unter“ belong to reference-access-phrase.
+// „Abgerufen am …, von“ and "Retrieved Month Day, Year, from" stay allowed for
+// pages that change (Graz 2021, APA 7).
+const OUTDATED_PHRASES = [
+  { kind: "abgerufen-von", re: /(?<!\p{L})Abgerufen\s+von(?!\p{L})/gu },
+  { kind: "retrieved-from", re: /(?<!\p{L})Retrieved\s+from(?!\p{L})/giu },
+  { kind: "available-at", re: /(?<!\p{L})Available\s+(?:at|from)(?!\p{L}):?/giu },
+  { kind: "accessed", re: /(?<!\p{L})accessed(?!\p{L})/giu },
+];
 
 function checkReferenceForbiddenPhrases(extracted, referencesHeading) {
   const id = "reference-forbidden-phrases";
-  const expected = 'APA references do not use "Available at" or "accessed" — write the URL directly.';
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
+  const entries = getReferenceEntryLines(extracted, referencesHeading);
+  if (entries.length === 0) return noReferenceEntriesResult(id);
 
-  if (entryParagraphs.length === 0) {
-    return {
-      id, status: "review", passed: false, expected, expectedText: expected,
-      foundText: "No reference entries found.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "No references", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
-    };
+  const findings = [];
+  const flaggedEntries = [];
+  for (const entry of entries) {
+    const found = OUTDATED_PHRASES.flatMap(({ kind, re }) =>
+      [...entry.text.matchAll(re)].map((match) => ({ kind, index: match.index, length: match[0].length })));
+    found.sort((a, b) => a.index - b.index);
+    for (const { kind, index, length } of found) findings.push(findingInEntry(id, kind, entry, index, length));
+    if (found.length > 0) flaggedEntries.push(entry);
   }
 
-  const failures = [];
-  const details = [];
-
-  for (const p of entryParagraphs) {
-    const text = p.text;
-    if (/\bavailable\s+at\b/i.test(text)) {
-      failures.push(p);
-      details.push(`Remove "Available at" — write the URL directly: "${text.slice(0, 80)}…"`);
-    } else if (/\baccessed\b/i.test(text)) {
-      failures.push(p);
-      details.push(`Remove "accessed" and the access date — APA does not use this: "${text.slice(0, 80)}…"`);
-    }
-  }
-
-  const foundText = failures.length === 0
-    ? `All ${entryParagraphs.length} references use correct URL phrasing.`
-    : `${failures.length} reference${failures.length === 1 ? "" : "s"} use non-APA phrases ("Available at" or "accessed").`;
-
-  return finishCheck(id, expected, foundText, entryParagraphs, failures, [], details,
-    getHowToFix(id), []);
+  return finishEntryRule(id, entries, flaggedEntries, findings);
 }
+
 
 // ─── Phase 2.5: Citation facet checks ───────────────────────────────────────
 
@@ -1935,13 +1772,14 @@ function getReferenceEntryLines(extracted, referencesHeading) {
 }
 
 // A Finding at `index`/`length` in an entry's joined text. A span that runs
-// over a line break is cut at the end of its first line.
-function findingInEntry(id, kind, entry, index, length) {
+// over a line break is cut at the end of its first line. `data` is passed on to
+// the string table functions (see findingInParagraph).
+function findingInEntry(id, kind, entry, index, length, data) {
   let offset = 0;
   for (const line of entry.lines) {
     if (index <= offset + line.text.length) {
       const inLine = index - offset;
-      return findingInParagraph(id, kind, line, inLine, Math.min(length, line.text.length - inLine));
+      return findingInParagraph(id, kind, line, inLine, Math.min(length, line.text.length - inLine), data);
     }
     offset += line.text.length + 1;
   }
@@ -1949,14 +1787,19 @@ function findingInEntry(id, kind, entry, index, length) {
 }
 
 // Result of a Reference entry Rule that reads its card text from de.js.
-function finishEntryRule(id, entries, flaggedEntries, findings) {
+// uncheckedEntries: entries the Rule could not read (status "review" unless
+// another entry fails; card.foundUnknown says so).
+function finishEntryRule(id, entries, flaggedEntries, findings, uncheckedEntries = []) {
   const card = ruleText(id).card;
   const firstLines = entries.map((entry) => entry.lines[0]);
   const failures = flaggedEntries.map((entry) => entry.lines[0]);
+  const unknowns = uncheckedEntries.map((entry) => entry.lines[0]);
   const details = flaggedEntries.map((entry) => `„${entry.text.length > 80 ? entry.text.slice(0, 80) + "…" : entry.text}“`);
-  const foundText = failures.length > 0 ? card.foundFail(failures.length) : card.foundPass;
+  const foundText = failures.length > 0
+    ? card.foundFail(failures.length)
+    : unknowns.length > 0 ? card.foundUnknown : card.foundPass;
   return {
-    ...finishCheck(id, card.expected, foundText, firstLines, failures, [], details, getHowToFix(id), []),
+    ...finishCheck(id, card.expected, foundText, firstLines, failures, unknowns, details, getHowToFix(id), []),
     findings,
   };
 }
