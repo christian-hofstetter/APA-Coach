@@ -1,6 +1,6 @@
 name: Tests
 
-# npm test and the Vite build on every ticket, integration and env push and on
+# npm test and the Vite build on every ticket, integration, env and fix push and on
 # pull requests, so a broken Check module or ESM bridge shows up before merge.
 on:
   push:
@@ -8,6 +8,7 @@ on:
       - "ticket/**"
       - "integration/**"
       - "env/**"
+      - "fix/**"
       - main
   pull_request:
 

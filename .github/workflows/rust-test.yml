@@ -8,6 +8,9 @@ on:
     branches:
       - "ticket/**"
       - "integration/**"
+      - "env/**"
+      - "fix/**"
+      - main
     paths:
       - "src-tauri/**"
       - ".github/workflows/rust-test.yml"

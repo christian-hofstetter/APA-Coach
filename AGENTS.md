@@ -7,7 +7,7 @@
 
 Adding or changing a Rule: read `docs/agents/adding-a-rule.md`.
 
-`npm test` and `npm run build` must stay green; CI (`.github/workflows/test.yml`) runs both on every `ticket/**`, `integration/**`, `env/**` and `main` push and on pull requests.
+`npm test` and `npm run build` must stay green; CI (`.github/workflows/test.yml`) runs both on every `ticket/**`, `integration/**`, `env/**`, `fix/**` and `main` push and on pull requests.
 
 ## Agent skills
 
