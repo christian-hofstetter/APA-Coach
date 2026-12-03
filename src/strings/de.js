@@ -15,6 +15,19 @@
 //             Line kinds: "body" (Fließtext), "ref" (Literaturangabe),
 //             "divider", "missing". Inline marks: *kursiv*, [[Zitation]],
 //             [[!markierte Zitation]], ==markierter Text==.
+//   findings  the text of the Rule's Findings (the highlights in the Annotated
+//             view), one entry per kind of mistake the Rule flags:
+//               findings: { <kind>: { message, howToFix, example } }
+//             message   what is wrong at the highlighted spot
+//             howToFix  one short note on how to fix it
+//             example   the corrected example
+//             Each field is a string or a function of the flagged text, e.g.
+//             example: (text) => text.replace(/\*/g, "").
+//             The Rule creates a Finding with
+//               findingInParagraph(ruleId, kind, paragraph, index, length)
+//             from src/checks/findings.js, where index/length locate the span
+//             inside paragraph.text; the Finding's start/end are offsets into
+//             the Pasted text.
 // Rule ids are kebab-case, language-neutral and never change once released.
 
 const ui = {
@@ -413,11 +426,18 @@ const rules = {
     name: "Markdown-Reste (*Text*)",
     category: "other",
     howToFix: [
-        "These symbols are markdown formatting codes — they work in apps like Notion or GitHub but not in Word.",
-        "Remove the asterisks or underscores and apply formatting directly in Word instead.",
-        "To italicize: select the text, delete the surrounding * symbols, then press Ctrl+I (Cmd+I on Mac).",
-        "To bold: select the text, delete the surrounding ** symbols, then press Ctrl+B (Cmd+B on Mac).",
+        "Sternchen sind Markdown-Formatierung: Sie wirken in Apps wie Notion oder ChatGPT, aber nicht in Word.",
+        "Entferne die Sternchen und formatiere den Text direkt in Word.",
+        "Kursiv: Lösche die umgebenden * und drücke Strg+I.",
+        "Fett: Lösche die umgebenden ** und drücke Strg+B.",
     ],
+    findings: {
+      emphasis: {
+        message: "Hier stehen Markdown-Sternchen. Word zeigt sie als Zeichen an, nicht als Kursiv- oder Fettschrift.",
+        howToFix: "Lösche die Sternchen und formatiere den Text in Word mit Strg+I (kursiv) oder Strg+B (fett).",
+        example: (text) => text.replace(/^\*+|\*+$/g, ""),
+      },
+    },
   },
 };
 

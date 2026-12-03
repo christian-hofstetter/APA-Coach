@@ -1,4 +1,5 @@
 const { ruleText } = require("../strings/de");
+const { findingInParagraph } = require("./findings");
 
 const BARE_URL_ISSUE = "One or more entries appear to be bare URLs with no author, title, or year. APA references must include the author, publication year, title, and source — a URL alone is not a complete reference.";
 const APA_DOIS_URLS_RESOURCE = {
@@ -1057,39 +1058,35 @@ function checkReferenceDOIs(extracted, referencesHeading) {
   };
 }
 
-function checkUnconvertedMarkup(extracted, referencesHeading) {
+// Paired asterisks or double asterisks around text that starts with a letter.
+// The letter right after the opening marker keeps a lone * used as a bullet
+// from matching.
+const MARKDOWN_EMPHASIS_RE = /\*\*[A-Za-z][^*\n]*\*\*|\*[A-Za-z][^*\n]*\*/g;
+
+function checkUnconvertedMarkup(extracted) {
   const id = "unconverted-markup";
   const expected = "All formatting should use Word's built-in styles — not markdown symbols like *asterisks* or **double asterisks**.";
 
-  // For reference paragraphs, use merged entries so split references show as one unit
-  const refParaSet = new Set();
-  const mergedRefParagraphs = [];
-  if (referencesHeading) {
-    const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-    const merged = getMergedReferenceEntries(referenceParagraphs);
-    for (const m of merged) {
-      mergedRefParagraphs.push(m);
-      if (m.mergedFrom) { for (const src of m.mergedFrom) refParaSet.add(src); }
-      else refParaSet.add(m);
-    }
-  }
-  const nonRefParagraphs = extracted.paragraphs.filter((p) => p.text.trim().length > 0 && !refParaSet.has(p));
-  const applicableParagraphs = [...nonRefParagraphs, ...mergedRefParagraphs];
+  // Every non-blank line, Body text and Reference list alike. Lines rather than
+  // merged Reference entries, so each Finding's offset maps onto the Pasted text.
+  const applicableParagraphs = extracted.paragraphs.filter((p) => p.text.trim().length > 0);
 
   const failures = [];
   const details = [];
   const missingItems = [];
+  const findings = [];
 
   for (const p of applicableParagraphs) {
-    const text = p.text;
-    // Match paired asterisks or double-asterisks around at least one letter
-    // Require a letter immediately after the opening marker to avoid lone * used as a bullet
-    if (/\*\*[A-Za-z][^*\n]*\*\*/.test(text) || /\*[A-Za-z][^*\n]*\*/.test(text)) {
-      failures.push(p);
-      const preview = text.trim().length > 70 ? text.trim().slice(0, 70) + "…" : text.trim();
-      details.push(`Markdown asterisks found: "${preview}"`);
-      missingItems.push(`"${preview}"`);
+    const matches = [...p.text.matchAll(MARKDOWN_EMPHASIS_RE)];
+    if (matches.length === 0) continue;
+    for (const match of matches) {
+      findings.push(findingInParagraph(id, "emphasis", p, match.index, match[0].length));
     }
+    const text = p.text;
+    failures.push(p);
+    const preview = text.trim().length > 70 ? text.trim().slice(0, 70) + "…" : text.trim();
+    details.push(`Markdown asterisks found: "${preview}"`);
+    missingItems.push(`"${preview}"`);
   }
 
   const foundText =
@@ -1100,6 +1097,7 @@ function checkUnconvertedMarkup(extracted, referencesHeading) {
   return {
     ...finishCheck(id, expected, foundText, applicableParagraphs, failures, [], details,
       getHowToFix(id), []),
+    findings,
     missingItems: missingItems.length > 0 ? missingItems : [],
     missingItemsLabel: missingItems.length > 0 ? "Paragraphs with markup symbols:" : "",
   };
@@ -2415,7 +2413,7 @@ function checkApaFormatting(extracted, { listMode } = {}) {
       checkReferenceItalics(extracted, referencesHeading),
       checkReferencePunctuation(extracted, referencesHeading),
     ] : []),
-    checkUnconvertedMarkup(extracted, referencesHeading),
+    checkUnconvertedMarkup(extracted),
   ].filter(Boolean); // some checks (e.g. Citation alphabetical order) return null when not applicable
 
   const referenceGroups = referencesHeading

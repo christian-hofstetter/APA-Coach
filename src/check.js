@@ -6,6 +6,10 @@
 //             has no Reference list heading („Literaturverzeichnis", „Literatur",
 //             „Referenzen"). Ignored when the heading is present.
 //
+// CheckResult.rules lists every Rule with its status and its `findings`;
+// CheckResult.findings lists all Findings of all Rules in text order. A Finding's
+// start/end are character offsets into `text` (shape: src/checks/findings.js).
+//
 // CheckResult.hasReferenceListHeading tells the interface whether to offer the
 // „Fließtext" / „Literaturverzeichnis" choice.
 //
@@ -14,6 +18,7 @@
 
 const { splitPastedText } = require("./checks/splitPastedText");
 const { checkApaFormatting, findReferenceListHeading } = require("./checks/checkApaFormatting");
+const { sortFindings } = require("./checks/findings");
 
 function summarize(rules) {
   const count = (status) => rules.filter((rule) => rule.status === status).length;
@@ -28,8 +33,11 @@ function summarize(rules) {
 
 function check(text, listMode) {
   const paragraphs = splitPastedText(String(text ?? ""));
-  const { checks: rules, referenceGroups, hasReferenceListHeading } = checkApaFormatting({ paragraphs }, { listMode });
-  return { rules, summary: summarize(rules), referenceGroups, hasReferenceListHeading };
+  const { checks, referenceGroups, hasReferenceListHeading } = checkApaFormatting({ paragraphs }, { listMode });
+  // Rules that do not report positions yet get an empty findings list.
+  const rules = checks.map((rule) => ({ ...rule, findings: rule.findings ?? [] }));
+  const findings = sortFindings(rules.flatMap((rule) => rule.findings));
+  return { rules, findings, summary: summarize(rules), referenceGroups, hasReferenceListHeading };
 }
 
 // Whether the Pasted text has a Reference list heading, so the paste screen
