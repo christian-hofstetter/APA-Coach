@@ -12,6 +12,7 @@ const {
   stripDiacritics,
 } = require("./nameTokens");
 const { detectEntryLanguage } = require("./entryLanguage");
+const { hasTitleCase, hasLowercaseSubtitle } = require("./sentenceCase");
 
 const BARE_URL_ISSUE = "One or more entries appear to be bare URLs with no author, title, or year. APA references must include the author, publication year, title, and source — a URL alone is not a complete reference.";
 const APA_DOIS_URLS_RESOURCE = {
@@ -124,43 +125,6 @@ function finishCheck(id, expectedText, foundText, applicableParagraphs, failures
 
 function getParagraphsByRole(extracted, role) {
   return extracted.paragraphs.filter((paragraph) => paragraph.role === role);
-}
-
-// Returns 'italic' | 'not-italic' | 'mixed' | 'not-found'.
-// Searches for searchText inside the paragraph's run array (attached by Phase 1).
-function getSpanItalicState(runs, searchText) {
-  if (!runs || runs.length === 0 || !searchText || searchText.trim().length === 0) return "not-found";
-  const fullText = runs.map((r) => r.text).join("");
-  const idx = fullText.indexOf(searchText);
-  if (idx === -1) return "not-found";
-  const end = idx + searchText.length;
-  let pos = 0;
-  const states = [];
-  for (const run of runs) {
-    const runEnd = pos + run.text.length;
-    if (run.text.length > 0 && runEnd > idx && pos < end) {
-      states.push(run.italic);
-    }
-    pos = runEnd;
-  }
-  if (states.length === 0) return "not-found";
-  if (states.every((s) => s)) return "italic";
-  if (states.every((s) => !s)) return "not-italic";
-  return "mixed";
-}
-
-// Parses the source part of a journal reference into its components.
-function parseJournalSourcePart(sourcePart) {
-  if (!sourcePart) return null;
-  const m = sourcePart.match(/^(.*?),\s*(\d+)\s*(\(\s*\d+\s*\))?\s*(?:,\s*(.+))?$/);
-  if (!m) return null;
-  return {
-    journalName: m[1].trim(),
-    volume: m[2],
-    issueWithParens: m[3] ? m[3].trim() : null,
-    issue: m[3] ? m[3].replace(/[()]/g, "").trim() : null,
-    pages: m[4] ? m[4].replace(/\.\s*$/, "").trim() : null,
-  };
 }
 
 function getBodyText(extracted, referencesHeading) {
@@ -895,135 +859,6 @@ function checkUnmatchedCitations(extracted, referencesHeading) {
   };
 }
 
-// A citation counts as "no discernible author" (and therefore in scope for the
-// title-format check below) when its extracted name spans at least this many
-// words. Deliberately >= rather than normalizeName's own `>` truncation trigger:
-// a 4-word title (e.g. "Tools Such as ChatGPT") is exactly at the boundary and
-// must still be classified as title-based here. This is a proxy, not a precise
-// author/title distinction — see notes/citation-checks-v1.4.3.md for its limits.
-const NO_AUTHOR_MIN_WORDS = TITLE_KEY_WORD_COUNT;
-
-function isQuotedSpan(text, startIdx, endIdx) {
-  const QUOTE_CHARS = new Set(['"', "“", "”"]);
-  const before = text[startIdx - 1];
-  let afterPos = endIdx;
-  if (text[afterPos] === ",") afterPos += 1; // APA wraps the trailing comma inside the quotes: "Title," 2023
-  const after = text[afterPos];
-  return QUOTE_CHARS.has(before) && QUOTE_CHARS.has(after);
-}
-
-// APA 8.14: a no-author citation's title is italicized when the reference title
-// is italicized (book/report/standalone work), or in quotation marks when it
-// isn't (article/chapter/webpage). This is a consistency check, not a
-// correctness check — it never asserts which formatting is APA-correct, only
-// that the citation and its reference entry agree. The independent
-// "Reference italics" check is what flags a wrongly-italicized reference.
-// Returns null (not a pass) when the paper has no no-author citations to check.
-function checkCitationTitleFormat(extracted, referencesHeading) {
-  const id = "citation-title-format";
-  const expected = "A no-author citation's title formatting (italics or quotation marks) must be consistent with how the title is formatted in its reference entry.";
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
-  const referenceKeys = entryParagraphs
-    .map((p) => ({ p, key: extractReferenceKey(p.text) }))
-    .filter((x) => x.key);
-
-  const bodyParagraphs = getParagraphsByRole(extracted, "body").filter(
-    (p) => p.index < referencesHeading.index,
-  );
-
-  const issues = [];
-  let applicable = 0;
-
-  for (const para of bodyParagraphs) {
-    const text = para.text;
-    const parenRe = /\(([^()]{2,300})\)/g;
-    let m;
-    while ((m = parenRe.exec(text)) !== null) {
-      const inner = m[1];
-      if (!/\d{4}|n\.\s?d\./.test(inner)) continue;
-      if (/\bpersonal\s+communication\b/i.test(inner)) continue;
-      if (/\bas\s+cited\s+in\b/i.test(inner)) continue;
-
-      let searchFrom = m.index;
-      for (const rawSeg of inner.split(";")) {
-        const parsed = parseCitationSegment(rawSeg.trim());
-        if (!parsed) continue;
-
-        const nameIdx = text.indexOf(parsed.lastName, searchFrom);
-        if (nameIdx !== -1) searchFrom = nameIdx + parsed.lastName.length;
-
-        const words = parsed.lastName.split(/\s+/).filter(Boolean);
-        if (words.length < NO_AUTHOR_MIN_WORDS) continue; // has a discernible author — not in scope
-
-        const match = referenceKeys.find(
-          ({ key }) =>
-            namesMatch(key.lastName, parsed.lastName) &&
-            key.year.replace(/[a-z]$/, "") === parsed.year.replace(/[a-z]$/, ""),
-        );
-        if (!match) continue; // unmatched citation — already reported by "Unmatched citations"
-
-        // parseReferenceEntry assumes the title follows the year ("Author. (Year).
-        // Title."), which doesn't hold for a no-author reference correctly formatted
-        // as "Title. Source. (Year)." — the title sits where the author would be.
-        // Reuse extractReferenceKey's own pre-year text (same source as the match
-        // above) and probe its first few words directly against the reference's runs.
-        const refTitleWords = match.key.lastName.split(/\s+/).filter(Boolean).slice(0, NO_AUTHOR_MIN_WORDS);
-        if (refTitleWords.length < NO_AUTHOR_MIN_WORDS) continue;
-        const refTitleProbe = refTitleWords.join(" ");
-        const refItalicState = getSpanItalicState(match.p.runs, refTitleProbe);
-        // Ambiguous reference formatting — can't derive a confident expectation from it.
-        if (refItalicState !== "italic" && refItalicState !== "not-italic") continue;
-
-        applicable += 1;
-
-        // Strict on the citation side: only a clean "italic" state counts as italicized.
-        // A "mixed" state (e.g. Word left one run non-italic) is not a correctly
-        // italicized title even though it may look italicized on screen.
-        const citationItalicState = nameIdx === -1 ? "not-found" : getSpanItalicState(para.runs, parsed.lastName);
-        const citationIsCleanlyItalic = citationItalicState === "italic";
-        const quoted = nameIdx !== -1 && isQuotedSpan(text, nameIdx, nameIdx + parsed.lastName.length);
-
-        const expectedFormat = refItalicState === "italic" ? "italic" : "quoted";
-        const actualFormat = citationIsCleanlyItalic ? "italic" : quoted ? "quoted" : "plain";
-
-        if (actualFormat !== expectedFormat) {
-          const preview = rawSeg.trim().length > 80 ? rawSeg.trim().slice(0, 80) + "…" : rawSeg.trim();
-          const expectationNote =
-            expectedFormat === "italic"
-              ? "its reference entry italicizes the title, so the citation should be too"
-              : "its reference entry does not italicize the title, so the citation should use quotation marks, not italics";
-          const partialNote =
-            citationItalicState === "mixed"
-              ? " — the title is not consistently italicized in the citation (select the whole title and reapply)"
-              : "";
-          issues.push(`Citation "${preview}" doesn't match its reference entry's title formatting — ${expectationNote}${partialNote}. Check both.`);
-        }
-      }
-    }
-  }
-
-  if (applicable === 0) return null;
-
-  if (issues.length === 0) {
-    return {
-      id, status: "pass", passed: true, expected, expectedText: expected,
-      foundText: "No-author citation title formatting matches the reference entries.",
-      applicable, checked: applicable, matched: applicable, failed: 0, unknown: 0,
-      found: "Citation title formatting consistent", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
-    };
-  }
-
-  return {
-    id, status: "fail", passed: false, expected, expectedText: expected,
-    foundText: `${issues.length} of ${applicable} no-author citation${applicable === 1 ? "" : "s"} don't match their reference entry's title formatting.`,
-    applicable, checked: applicable, matched: applicable - issues.length,
-    failed: issues.length, unknown: 0, found: `${issues.length} citation title format issue(s)`,
-    applicableParagraphs: 0, details: issues,
-    howToFix: getHowToFix(id), resources: [],
-  };
-}
-
 function checkReferenceDOIs(extracted, referencesHeading) {
   const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
   const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
@@ -1460,216 +1295,6 @@ function checkReferenceYear(extracted, referencesHeading) {
       getHowToFix(id), [APA_REFERENCE_FORMAT_RESOURCE]),
     missingItems: missingItems.length > 0 ? missingItems : [],
     missingItemsLabel: missingItems.length > 0 ? "References with year format issues:" : "",
-  };
-}
-
-function checkReferenceTitleCapitalization(extracted, referencesHeading) {
-  const id = "reference-title-capitalization";
-  const expected = "APA requires sentence case for reference titles — capitalize only the first word, the first word after a colon, and proper nouns.";
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
-
-  if (entryParagraphs.length === 0) {
-    return {
-      id, status: "review", passed: false, expected, expectedText: expected,
-      foundText: "No reference entries found.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "No references", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
-      missingItems: [], missingItemsLabel: "",
-    };
-  }
-
-  const failures = [];
-  const unknowns = [];
-  const details = [];
-  const missingItems = [];
-
-  for (const p of entryParagraphs) {
-    const parsed = parseReferenceEntry(p);
-    if (!parsed.title) { unknowns.push(p); continue; }
-    // Webpage titles vary too much to check reliably; all other kinds use sentence case
-    if (parsed.kindGuess === "webpage") continue;
-
-    const title = parsed.title;
-    const words = title.split(/\s+/);
-
-    let afterColon = false;
-    // Title Case capitalizes every major word, producing runs of consecutive
-    // capitalized words. Sentence case only capitalizes scattered words (proper
-    // nouns, post-colon, post-question-mark), so 2+ consecutive caps is the signal —
-    // far fewer false positives than counting every capital (which trips on repeated
-    // proper nouns like "ChatGPT … ChatGPT").
-    let consecutiveCaps = 0;
-    let maxConsecutiveCaps = 0;
-    let subtitleLowercase = false;
-
-    for (let i = 0; i < words.length; i++) {
-      const word = words[i];
-      // Strip leading/trailing punctuation for the capital check
-      const bare = word.replace(/^["""''([\-–—]+|["""'')\].,!?;:]+$/g, "");
-      const wasAfterColon = afterColon;
-      // A word that starts a new sentence (previous word ended in . ? !) is
-      // legitimately capitalized in sentence case — treat it like the first word.
-      const prevBare = i > 0 ? words[i - 1].replace(/["""'')\]]+$/g, "") : "";
-      const startsNewSentence = /[.?!]$/.test(prevBare);
-      const isSkipped = i === 0 || wasAfterColon || startsNewSentence;
-      afterColon = word.endsWith(":") || word.endsWith("—");
-
-      // First word after a colon should be capitalized (subtitle start).
-      if (wasAfterColon && /^\p{Ll}/u.test(bare)) subtitleLowercase = true;
-
-      if (isSkipped) { consecutiveCaps = 0; continue; }
-      // Acronyms (all-caps, 2+ chars) are legitimate in any case style
-      if (bare.length > 1 && bare === bare.toUpperCase()) { consecutiveCaps = 0; continue; }
-      if (/^\p{Lu}/u.test(bare)) {
-        consecutiveCaps++;
-        if (consecutiveCaps > maxConsecutiveCaps) maxConsecutiveCaps = consecutiveCaps;
-      } else {
-        consecutiveCaps = 0;
-      }
-    }
-
-    const isTitleCase = maxConsecutiveCaps >= 2;
-    if (isTitleCase || subtitleLowercase) {
-      failures.push(p);
-      const preview = title.length > 60 ? title.slice(0, 60) + "…" : title;
-      const authorLabel = parsed.authorsRaw
-        ? `${parsed.authorsRaw.split(",")[0]}${parsed.year ? ` (${parsed.year})` : ""}: `
-        : "";
-      if (isTitleCase) {
-        details.push(`Title appears to use Title Case instead of sentence case: "${preview}"`);
-      }
-      if (subtitleLowercase) {
-        details.push(`First word after the colon should be capitalized: "${preview}"`);
-      }
-      missingItems.push(`${authorLabel}"${preview}"`);
-    }
-  }
-
-  const foundText =
-    failures.length > 0
-      ? `${failures.length} reference title${failures.length === 1 ? " has" : "s have"} capitalization issues (Title Case, or a lowercase word after a colon).`
-      : unknowns.length > 0
-        ? "APA Coach could not verify title capitalization for some references — please review manually."
-        : "Reference title capitalization appears correct.";
-
-  return {
-    ...finishCheck(id, expected, foundText, entryParagraphs, failures, unknowns, details,
-      getHowToFix(id), [APA_REFERENCE_FORMAT_RESOURCE]),
-    missingItems: missingItems.length > 0 ? missingItems : [],
-    missingItemsLabel: missingItems.length > 0 ? "Titles to review:" : "",
-  };
-}
-
-function checkReferenceItalics(extracted, referencesHeading) {
-  const id = "reference-italics";
-  const expected = "APA uses italics in references, but the rules depend on the source type:";
-  const expectedItems = [
-    "Books and reports: the title should be in italics.",
-    { text: "Book *chapters*, if used: do not italicize the chapter title.", sub: true },
-    "Journal articles: do not italicize the article title. Italicize the journal name and the volume number — but not the issue number (the number in parentheses).",
-    "Write journal names in full — do not abbreviate: \"International Journal of Information and Learning Technology\", not \"Int. J. Inf. Learn. Technol.\"",
-  ];
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
-
-  if (entryParagraphs.length === 0) {
-    return {
-      id, status: "review", passed: false, expected, expectedText: expected, expectedItems,
-      foundText: "APA Coach could not find reference entries to check italic formatting.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "No references found", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
-    };
-  }
-
-  const failures = [];
-  const unknowns = [];
-  const details = [];
-
-  for (const p of entryParagraphs) {
-    const parsed = parseReferenceEntry(p);
-    const kind = parsed.kindGuess;
-    let checkedAnything = false;
-
-    // Title italics — applies to journal-article, book, book-chapter
-    if (parsed.title && (kind === "journal-article" || kind === "book" || kind === "book-chapter")) {
-      const titleState = getSpanItalicState(p.runs, parsed.title);
-      if (titleState !== "not-found") {
-        checkedAnything = true;
-        const preview = parsed.title.length > 60 ? parsed.title.slice(0, 60) + "…" : parsed.title;
-        if ((kind === "journal-article" || kind === "book-chapter") && (titleState === "italic" || titleState === "mixed")) {
-          failures.push(p);
-          details.push(`Article/chapter title should not be italicized: "${preview}"`);
-        } else if (kind === "book" && (titleState === "not-italic" || titleState === "mixed")) {
-          failures.push(p);
-          details.push(`Book title should be italicized: "${preview}"`);
-        }
-      }
-    }
-
-    // Journal name + volume/issue italics — journal-article only
-    if (kind === "journal-article") {
-      const journalData = parseJournalSourcePart(parsed.sourcePart);
-      if (journalData) {
-        if (journalData.journalName) {
-          const nameState = getSpanItalicState(p.runs, journalData.journalName);
-          if (nameState !== "not-found") {
-            checkedAnything = true;
-            if (nameState === "not-italic" || nameState === "mixed") {
-              failures.push(p);
-              details.push(`Journal name should be italicized: "${journalData.journalName}"`);
-            }
-          }
-        }
-        if (journalData.volume) {
-          // Include issue in search to avoid matching year digits (e.g. "21" in "(2021)")
-          const volSearchText = journalData.volume + (journalData.issueWithParens || "");
-          const volState = getSpanItalicState(p.runs, volSearchText);
-          if (volState !== "not-found") {
-            checkedAnything = true;
-            if (volState === "not-italic") {
-              failures.push(p);
-              details.push(`Volume number "${journalData.volume}" should be italicized.`);
-            }
-          }
-        }
-        if (journalData.issueWithParens) {
-          const issueState = getSpanItalicState(p.runs, journalData.issueWithParens);
-          if (issueState !== "not-found") {
-            checkedAnything = true;
-            if (issueState === "italic") {
-              failures.push(p);
-              details.push(`Issue number "${journalData.issueWithParens}" should not be italicized — only the volume number is italic.`);
-            }
-          }
-        }
-      }
-    }
-
-    if (!checkedAnything && kind === "unknown") unknowns.push(p);
-  }
-
-  const failedParagraphs = [...new Set(failures)];
-  const missingItems = failedParagraphs.map((p) => {
-    const t = p.text.trim();
-    return t.length > 80 ? t.slice(0, 80) + "…" : t;
-  });
-
-  const foundText =
-    failures.length > 0
-      ? `${failures.length} italic formatting issue${failures.length === 1 ? "" : "s"} found across reference entries.`
-      : unknowns.length === entryParagraphs.length
-        ? "APA Coach could not verify italic formatting — reference types could not be determined."
-        : unknowns.length > 0
-          ? `Italic formatting appears correct for ${entryParagraphs.length - unknowns.length} reference${entryParagraphs.length - unknowns.length === 1 ? "" : "s"}; ${unknowns.length} could not be verified.`
-          : "Reference italic formatting appears correct.";
-
-  return {
-    ...finishCheck(id, expected, foundText, entryParagraphs, failures, unknowns, details,
-      getHowToFix(id), [APA_REFERENCE_FORMAT_RESOURCE]),
-    expectedItems,
-    missingItems: missingItems.length > 0 ? missingItems : [],
-    missingItemsLabel: missingItems.length > 0 ? "References with italic issues:" : "",
   };
 }
 
@@ -2550,6 +2175,37 @@ function checkReferenceAccessPhrase(extracted, referencesHeading) {
   return finishEntryRule(id, entries, flaggedEntries, findings);
 }
 
+// English titles in a Reference entry use sentence case (APA 7). German
+// titles keep their capitalised nouns and are not checked (ADR 0004), nor are
+// entries whose language cannot be told. Only the title right after the year
+// is checked, so the journal name keeps its own capitalization. Webpage
+// titles vary too much to check reliably.
+function checkReferenceTitleCapitalization(extracted, referencesHeading) {
+  const id = "reference-title-capitalization";
+  const entries = getReferenceEntryLines(extracted, referencesHeading);
+  const findings = [];
+  const flaggedEntries = [];
+
+  for (const entry of entries) {
+    if (detectEntryLanguage(entry.text) !== "en") continue;
+    const parsed = parseReferenceEntry({ text: entry.text });
+    if (!parsed.title || parsed.kindGuess === "webpage") continue;
+
+    // An edition or volume note after the title is not part of it: "(4th ed.)".
+    const title = parsed.title.replace(/\s*\(.*$/su, "");
+    const year = ENTRY_YEAR_RE.exec(entry.text);
+    const index = entry.text.indexOf(title, year ? year.index + year[0].length : 0);
+    if (!title || index === -1) continue;
+
+    const kind = hasTitleCase(title) ? "title-case" : hasLowercaseSubtitle(title) ? "subtitle-lowercase" : null;
+    if (!kind) continue;
+    findings.push(findingInEntry(id, kind, entry, index, title.length));
+    flaggedEntries.push(entry);
+  }
+
+  return finishEntryRule(id, entries, flaggedEntries, findings);
+}
+
 // ─── Heading checks (numbered section headings) ──────────────────────────────
 
 // Minor words that may stay lowercase in Title Case (except as the first word).
@@ -2588,7 +2244,6 @@ function checkApaFormatting(extracted, { listMode } = {}) {
       ...(hasCitations ? [
         checkUncitedReferences(extracted, referencesHeading),
         checkUnmatchedCitations(extracted, referencesHeading),
-        checkCitationTitleFormat(extracted, referencesHeading),
       ] : []),
       checkReferenceDOIs(extracted, referencesHeading),
       checkReferenceDOIFormat(extracted, referencesHeading),
@@ -2599,7 +2254,6 @@ function checkApaFormatting(extracted, { listMode } = {}) {
       checkReferenceAuthors(extracted, referencesHeading),
       checkReferenceYear(extracted, referencesHeading),
       checkReferenceTitleCapitalization(extracted, referencesHeading),
-      checkReferenceItalics(extracted, referencesHeading),
       checkReferencePunctuation(extracted, referencesHeading),
       checkReferenceAbbreviationConvention(extracted, referencesHeading),
       checkReferencePublisherLocation(extracted, referencesHeading),
@@ -2633,7 +2287,6 @@ module.exports = {
   checkReferenceAuthors,
   checkReferenceYear,
   checkReferenceTitleCapitalization,
-  checkReferenceItalics,
   checkReferencePunctuation,
   checkReferenceDOIFormat,
   checkReferenceForbiddenPhrases,
