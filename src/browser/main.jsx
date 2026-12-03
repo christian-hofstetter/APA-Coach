@@ -2,7 +2,7 @@ import React, { useId, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import apaCoachLogoUrl from "../../apa-coach-logo.svg";
 import packageInfo from "../../package.json";
-import { analyzeDocxFile } from "./apaBrowser.js";
+import { analyzePastedText } from "./apaBrowser.js";
 import "./styles.css";
 
 const APP_INFO = {
@@ -183,15 +183,14 @@ function Summary({ report, checks }) {
         <p className="summary-copy">
           {isReady && review > 0
             ? `${review} optional ${review === 1 ? "item" : "items"} to review.`
-            : `APA Coach checked ${report.summary.totalChecks} items in ${report.file}.`}
+            : `APA Coach checked ${report.summary.totalChecks} items in the pasted text.`}
         </p>
         <button
           className="print-report-btn"
           type="button"
           onClick={() => {
-            const stem = report.file.replace(/\.docx$/i, "");
             const orig = document.title;
-            document.title = `APACoach-${stem}`;
+            document.title = "APACoach-report";
             window.addEventListener("afterprint", () => { document.title = orig; }, { once: true });
             window.print();
           }}
@@ -445,7 +444,7 @@ function Report({ report }) {
     <main className="report" aria-live="polite">
       <div className="print-report-header" aria-hidden="true">
         <p className="print-report-title">APA Formatting Report</p>
-        <p className="print-report-meta">{report.file} &mdash; Checked {printDate} &mdash; APA Coach v{APP_INFO.version}</p>
+        <p className="print-report-meta">Checked {printDate} &mdash; APA Coach v{APP_INFO.version}</p>
       </div>
       <Summary report={report} checks={report.checks} />
       <section className="checks" aria-label="APA checks">
@@ -492,115 +491,29 @@ function Report({ report }) {
   );
 }
 
-function DocxDropZone({ fileName, isAnalyzing, onFileSelected, compact }) {
-  const inputRef = useRef(null);
-  const [isDragging, setIsDragging] = useState(false);
+function PasteBox({ text, isAnalyzing, onTextChange, onCheck }) {
+  const inputId = useId();
 
-  function openFilePicker() {
-    inputRef.current?.click();
-  }
-
-  function handleInputChange(event) {
-    const file = event.target.files && event.target.files[0];
-    onFileSelected(file);
-    event.target.value = "";
-  }
-
-  function handleDragOver(event) {
+  function handleSubmit(event) {
     event.preventDefault();
-    setIsDragging(true);
-  }
-
-  function handleDragLeave(event) {
-    if (!event.currentTarget.contains(event.relatedTarget)) {
-      setIsDragging(false);
-    }
-  }
-
-  function handleDrop(event) {
-    event.preventDefault();
-    setIsDragging(false);
-    onFileSelected(event.dataTransfer.files && event.dataTransfer.files[0]);
-  }
-
-  function handleKeyDown(event) {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      openFilePicker();
-    }
-  }
-
-  if (compact) {
-    return (
-      <div
-        className={`drop-zone-compact${isDragging ? " dragging" : ""}`}
-        role="button"
-        tabIndex="0"
-        aria-label="Upload a .docx file"
-        onClick={openFilePicker}
-        onKeyDown={handleKeyDown}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-      >
-        <input
-          ref={inputRef}
-          className="file-input"
-          type="file"
-          accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-          onChange={handleInputChange}
-        />
-        <p className="drop-zone-compact-hint">Drop a .docx file here, or</p>
-        <button
-          className="choose-file-button"
-          type="button"
-          disabled={isAnalyzing}
-          onClick={(event) => {
-            event.stopPropagation();
-            openFilePicker();
-          }}
-        >
-          Check another paper
-        </button>
-      </div>
-    );
+    onCheck();
   }
 
   return (
-    <div
-      className={`drop-zone${isDragging ? " dragging" : ""}`}
-      role="button"
-      tabIndex="0"
-      aria-label="Upload a .docx file"
-      onClick={openFilePicker}
-      onKeyDown={handleKeyDown}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
-    >
-      <input
-        ref={inputRef}
-        className="file-input"
-        type="file"
-        accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        onChange={handleInputChange}
+    <form className="paste-box" onSubmit={handleSubmit}>
+      <label className="paste-label" htmlFor={inputId}>Pasted text</label>
+      <textarea
+        id={inputId}
+        className="paste-input"
+        value={text}
+        onChange={(event) => onTextChange(event.target.value)}
+        placeholder="Paste your text or reference list here."
+        spellCheck={false}
       />
-      <p className="drop-title">Upload .docx file</p>
-      <p className="drop-copy">
-        {fileName || "Drag and drop your .docx file here, or use the button below."}
-      </p>
-      <button
-        className="choose-file-button"
-        type="button"
-        disabled={isAnalyzing}
-        onClick={(event) => {
-          event.stopPropagation();
-          openFilePicker();
-        }}
-      >
-        Choose .docx file
+      <button className="check-button" type="submit" disabled={isAnalyzing || text.trim().length === 0}>
+        Prüfen
       </button>
-    </div>
+    </form>
   );
 }
 
@@ -646,72 +559,45 @@ function AppInfoCard() {
 }
 
 function App() {
+  const [text, setText] = useState("");
   const [report, setReport] = useState(null);
   const [error, setError] = useState("");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [analyzePhase, setAnalyzePhase] = useState("Analyzing document…");
-  const [fileName, setFileName] = useState("");
+  const [analyzePhase, setAnalyzePhase] = useState("Checking…");
   const analysisToken = useRef(0);
 
-  async function analyzeSelectedFile(file) {
+  async function checkPastedText() {
     const token = ++analysisToken.current;
     setReport(null);
     setError("");
-
-    if (!file) {
-      setIsAnalyzing(false);
-      return;
-    }
-
-    if (!file.name.toLowerCase().endsWith(".docx")) {
-      setFileName("");
-      setError("APA Coach can only analyze Word documents saved as .docx files.");
-      setIsAnalyzing(false);
-      return;
-    }
-
-    setFileName(file.name);
     try {
       setIsAnalyzing(true);
-      setAnalyzePhase("Analyzing document…");
-      const result = await analyzeDocxFile(file, (phase) => setAnalyzePhase(phase));
+      setAnalyzePhase("Checking…");
+      const result = await analyzePastedText(text, (phase) => setAnalyzePhase(phase));
       if (token !== analysisToken.current) return;
       setReport(result);
     } catch (analysisError) {
       if (token !== analysisToken.current) return;
-      setError(analysisError.message || "APA Coach could not read this .docx file.");
+      setError(analysisError.message || "APA Coach could not check this text.");
     } finally {
       if (token === analysisToken.current) setIsAnalyzing(false);
     }
   }
 
-  const isCompact = !!(report || isAnalyzing);
-
   return (
     <div id="top" className="app-shell">
-      {isCompact ? (
-        <header className="app-header-compact">
-          <img className="brand-logo" src={apaCoachLogoUrl} alt="APA Coach" />
-          <div className="compact-file-info">
-            <p className="compact-file-label">{isAnalyzing ? analyzePhase : "Analyzing"}</p>
-            <p className="compact-file-name">{fileName}</p>
+      <header className="app-header">
+        <div>
+          <div className="brand-block">
+            <img className="brand-logo" src={apaCoachLogoUrl} alt="APA Coach" />
           </div>
-          <DocxDropZone fileName={fileName} isAnalyzing={isAnalyzing} onFileSelected={analyzeSelectedFile} compact />
-        </header>
-      ) : (
-        <header className="app-header">
-          <div>
-            <div className="brand-block">
-              <img className="brand-logo" src={apaCoachLogoUrl} alt="APA Coach" />
-            </div>
-            <h1>Check APA 7 Formatting</h1>
-            <p>
-              Submit a Word document to verify its compatibility with APA 7. Files are not uploaded or stored — your paper stays in your browser. DOIs and URLs in your references are checked against public databases to verify they resolve correctly. Citation and reference checks work offline; reference link verification requires a connection to the internet.
-            </p>
-          </div>
-          <DocxDropZone fileName={fileName} isAnalyzing={isAnalyzing} onFileSelected={analyzeSelectedFile} />
-        </header>
-      )}
+          <h1>Check APA 7 citations and references</h1>
+          <p>
+            Paste text copied from Word: a passage, a whole paper or just the reference list. Your text stays on this computer.
+          </p>
+        </div>
+        <PasteBox text={text} isAnalyzing={isAnalyzing} onTextChange={setText} onCheck={checkPastedText} />
+      </header>
 
       {!report ? <AppInfoCard /> : null}
       {isAnalyzing ? <p className="notice" role="status" aria-live="polite">{analyzePhase}</p> : null}

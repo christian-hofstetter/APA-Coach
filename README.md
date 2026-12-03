@@ -65,7 +65,7 @@ The report can be printed or saved as a PDF directly from the browser using the 
 
 APA Coach runs entirely in the browser using three layers:
 
-1. **Extraction** (`src/docx/extractDocxFormatting.js`) — A `.docx` file is a ZIP archive containing XML. [JSZip](https://stuk.github.io/jszip/) unpacks it and [fast-xml-parser](https://github.com/NaturalIntelligence/fast-xml-parser) reads `word/document.xml`, `word/styles.xml`, and the header XML files referenced in `word/_rels/document.xml.rels`. The extractor walks every paragraph and resolves its formatting (margins, spacing, indents, alignment) by merging direct formatting, applied styles, and Word defaults into a single resolved value with a known source.
+1. **Check entry point** (`src/check.js`) — `check(text, listMode?)` takes the pasted plain text, splits it into paragraphs (`src/checks/splitPastedText.js`, one paragraph per line) and runs every Rule. It is pure and synchronous: no DOM, no network, so it runs the same in Node (`npm test`) and in the browser.
 
 2. **Checking** (`src/checks/checkApaFormatting.js`) — Each APA rule is implemented as a separate deterministic function. Checks produce a structured result object with a status (`fail`, `review`, or `pass`), human-readable found/expected text, diagnostic details, and how-to-fix steps. No AI or heuristic guessing — only values that can be read from the file are evaluated; anything else is flagged as unverifiable rather than assumed.
 
@@ -89,7 +89,7 @@ npm test
 npm run dev
 ```
 
-Then open `http://localhost:5173/APA-Coach/` and upload a `.docx` file.
+Then open `http://localhost:5173/APA-Coach/`, paste text and click „Prüfen“.
 
 To build for production:
 
@@ -103,9 +103,6 @@ npm run build
 
 - [Vite](https://vitejs.dev/) + [React](https://react.dev/) — build tooling and UI
 - [Node.js](https://nodejs.org/) — runtime for local development
-- [JSZip](https://stuk.github.io/jszip/) — in-browser `.docx` unpacking
-- [fast-xml-parser](https://github.com/NaturalIntelligence/fast-xml-parser) — XML parsing
-- [adm-zip](https://github.com/cthackers/adm-zip) — `.docx` unpacking in the Node CLI
 
 ---
 

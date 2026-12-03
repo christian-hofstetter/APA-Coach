@@ -1,47 +1,26 @@
 const react = require("@vitejs/plugin-react");
 
+// The Check module is CommonJS so Node tests can require it directly. For the
+// browser build, rewrite its `require`/`module.exports` lines into ES module
+// imports/exports.
+const COMMONJS_SOURCES = ["/src/check.js", "/src/checks/checkApaFormatting.js", "/src/checks/splitPastedText.js"];
+
 function commonJsSourceBridge() {
   return {
     name: "apa-coach-commonjs-source-bridge",
     transform(code, id) {
       const fileId = id.split("?")[0];
+      if (!COMMONJS_SOURCES.some((source) => fileId.endsWith(source))) return null;
 
-      if (fileId.endsWith("/src/checks/checkApaFormatting.js")) {
-        return {
-          code: code.replace(
-            /\nmodule\.exports = \{[\s\S]*?\n\};\s*$/u,
-            `
-export {
-  checkApaFormatting,
-  checkReferencesPage,
-};
-`,
-          ),
-          map: null,
-        };
-      }
-
-      if (fileId.endsWith("/src/docx/extractDocxFormatting.js")) {
-        const browserCode = code.replace(
-          'const { XMLParser } = require("fast-xml-parser");',
-          'import { XMLParser } from "fast-xml-parser";',
-        );
-
-        return {
-          code: browserCode.replace(
-            /\nmodule\.exports = \{[\s\S]*?\n\};\s*$/u,
-            `
-export {
-  extractDocxFormattingFromXml,
-  resolveHeaderFiles,
-};
-`,
-          ),
-          map: null,
-        };
-      }
-
-      return null;
+      return {
+        code: code
+          .replace(
+            /^const (\{[^}]*\}) = require\("(\.[^"]+)"\);$/gmu,
+            (_, names, path) => `import ${names} from "${path.endsWith(".js") ? path : `${path}.js`}";`,
+          )
+          .replace(/\nmodule\.exports = (\{[\s\S]*?\n?\});\s*$/u, "\nexport $1;\n"),
+        map: null,
+      };
     },
   };
 }

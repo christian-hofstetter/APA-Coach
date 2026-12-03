@@ -12,14 +12,14 @@
 
 ### 1. Write the check function in `src/checks/checkApaFormatting.js`
 
-Every check is a plain function that receives the `extracted` object (the output of `extractDocxFormatting`) and returns a result object. The simplest checks look like this:
+Every check is a plain function that receives the `extracted` object (see below) and returns a result object. The simplest checks look like this:
 
 ```js
 function checkMyNewRule(extracted) {
   const rule = "My new rule";  // must match the label shown in the UI
   const expected = "APA expects ...";
 
-  // Your logic here. Use extracted.paragraphs, extracted.margins, etc.
+  // Your logic here. Use extracted.paragraphs.
   const failed = false;
   const status = failed ? "fail" : "pass";
 
@@ -48,11 +48,11 @@ function checkMyNewRule(extracted) {
 
 **Key fields:**
 - `status` — `"pass"` (green), `"fail"` (red), or `"review"` (orange/unverifiable)
-- `howToFix` — step-by-step Word instructions; only shown when `status === "fail"`
+- `howToFix` — step-by-step fix instructions; only shown when `status === "fail"`
 - `resources` — help links; only shown when `status === "fail"`
 - `applicableParagraphs` — number of paragraphs the check applied to (0 for document-level checks)
 
-For checks that iterate over paragraphs, use the helper `getParagraphsByRole(extracted, role)` (roles: `"body"`, `"heading"`, `"titlePage"`, `"referencesEntry"`, `"blank"`). Use `finishCheck(...)` to build the return value — it computes `status`, `matched`, etc. automatically from your `failures` and `unknowns` arrays. Look at `checkReferenceYear` or `checkReferenceDOIFormat` for a worked example.
+For checks that iterate over paragraphs, use the helper `getParagraphsByRole(extracted, role)` (roles: `"body"`, `"heading"`, `"blank"`). Use `finishCheck(...)` to build the return value — it computes `status`, `matched`, etc. automatically from your `failures` and `unknowns` arrays. Look at `checkReferenceYear` or `checkReferenceDOIFormat` for a worked example.
 
 ### 2. Add how-to-fix steps in `getHowToFix`
 
@@ -90,28 +90,13 @@ Update the table in `README.md` with a row for your new check so users know what
 
 ### What `extracted` contains
 
-The `extracted` object is produced by `src/docx/extractDocxFormatting.js`. The fields most useful for writing checks:
+The `extracted` object is built by `check(text, listMode?)` in `src/check.js` from the Pasted text, via `splitPastedText` in `src/checks/splitPastedText.js`. The Pasted text is plain (ADR 0005), so there is no formatting data.
 
 | Field | Description |
 |---|---|
-| `extracted.paragraphs` | Array of all paragraphs. Each has `.role`, `.text`, `.index`, and `.formatting` (see below). |
-| `extracted.margins` | `{ top, right, bottom, left }` — each is a resolved value `{ value, source, known }` |
-| `extracted.pageNumbering` | Header/page-number info: `{ defaultHeader, firstPageHeader, titlePgEnabled }` |
+| `extracted.paragraphs` | One entry per line of the Pasted text. Each has `.index` (1-based), `.start` (character offset into the Pasted text), `.text` and `.role` (`"body"`, `"heading"` or `"blank"`). `.runs` and `.hyperlinkUrls` are always empty. |
 
-Each paragraph's `.formatting` object has resolved fields for common properties:
-
-| Key | Unit | What it measures |
-|---|---|---|
-| `lineSpacing` | multiplier (2.0 = double) | Line spacing |
-| `spaceBefore` / `spaceAfter` | points | Paragraph spacing before/after |
-| `firstLineIndent` | inches | First-line indent |
-| `alignment` | string (`"left"`, `"center"`, etc.) | Paragraph alignment |
-| `font` | string | Font family name |
-| `fontSize` | points | Font size |
-
-Every resolved field is an object `{ value, source, known }`:
-- `known: false` means the value couldn't be determined — treat as unverifiable, not a failure
-- `source` is one of `"direct"`, `"style"`, `"inherited"`, `"default"`, `"inferredDefault"`
+Tests go through `check()` only (see `test/check.test.js`) and assert on the returned CheckResult, never on internal parsers.
 
 ## Agent skills
 
