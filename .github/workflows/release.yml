@@ -1,0 +1,55 @@
+name: Windows release
+
+# Pushing a tag such as v1.0.0 builds the portable, unsigned APA-Coach.exe on
+# Windows and attaches it to a GitHub Release. Tags with a suffix such as
+# v1.0.0-rc.1 produce a prerelease.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build exe
+        run: npm run tauri -- build --no-bundle -- --locked
+
+      - name: Collect exe
+        shell: bash
+        run: cp src-tauri/target/release/APA-Coach.exe APA-Coach.exe
+
+      - name: Create Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          prerelease=()
+          if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$TAG" APA-Coach.exe \
+            --title "APA Coach $TAG" \
+            --notes-file .github/release-notes.md \
+            "${prerelease[@]}"

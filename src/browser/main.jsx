@@ -4,6 +4,7 @@ import apaCoachLogoUrl from "../../apa-coach-logo.svg";
 import packageInfo from "../../package.json";
 import { analyzePastedText, hasReferenceListHeading } from "./apaBrowser.js";
 import { ui, categories, categoryOrder, ruleText } from "../strings/de.js";
+import { AboutBox } from "./AboutBox.jsx";
 import "./styles.css";
 
 const APP_INFO = {
@@ -665,6 +666,7 @@ function App() {
       <footer className="app-footer">
         <p>{ui.footerCopyright}</p>
         <p>{ui.footerLicense}</p>
+        <AboutBox version={APP_INFO.version} />
       </footer>
     </div>
   );

@@ -3,7 +3,7 @@ const react = require("@vitejs/plugin-react");
 // The Check module is CommonJS so Node tests can require it directly. For the
 // browser build, rewrite its `require`/`module.exports` lines into ES module
 // imports/exports.
-const COMMONJS_SOURCES = ["/src/check.js", "/src/checks/checkApaFormatting.js", "/src/checks/splitPastedText.js", "/src/checks/findings.js", "/src/checks/nameTokens.js", "/src/strings/de.js"];
+const COMMONJS_SOURCES = ["/src/check.js", "/src/checks/checkApaFormatting.js", "/src/checks/splitPastedText.js", "/src/checks/findings.js", "/src/checks/nameTokens.js", "/src/checks/entryLanguage.js", "/src/checks/sentenceCase.js","/src/strings/de.js"];
 
 function commonJsSourceBridge() {
   return {
@@ -26,7 +26,10 @@ function commonJsSourceBridge() {
 }
 
 module.exports = {
-  base: "/APA-Coach/",
+  // Relative asset paths so the build loads from Tauri's custom protocol.
+  base: "./",
+  // Tauri's devUrl expects this exact port.
+  server: { port: 5173, strictPort: true },
   plugins: [
     react(),
     commonJsSourceBridge(),

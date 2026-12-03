@@ -55,9 +55,11 @@ The report can be printed or saved as a PDF directly from the browser using the 
 | Unapproved source | References do not use sources on [AIU's list of 145+ unapproved domains](https://careered.libguides.com/AIUS/unacceptablewebsites) |
 | Reference authors | Author names use Last, F. M. format with correct initials, spacing, and separators |
 | Reference year format | Publication year is in parentheses immediately after the author(s), followed by a period |
-| Reference title capitalization | Article and chapter titles use sentence case; flags titles where multiple mid-sentence words are capitalized |
-| Reference italics | Book and report titles are italicized; journal article titles are not; journal name and volume number are italicized |
+| Reference title capitalization | English titles (the entry language is detected) use sentence case; flags runs of capitalised words (Title Case) and a lowercase subtitle after a colon. German titles keep their capitalised nouns and are not checked; journal names keep their own capitalization. Italics are not checked (plain-text input) |
 | Reference punctuation | Flags incorrect page-range prefixes ("pp." not used in journal references), missing volume/issue spacing, and hyphen vs. en dash in page ranges |
+| Reference abbreviation convention | Each Reference entry's language (German or English) is detected; German entries use „Hrsg.", „Aufl." and „S.", English entries may use „Eds.", „ed." and „pp."; flags English entries that mix the two conventions within the list |
+| Reference publisher location | Flags APA 6 publisher locations („Göttingen: Hogrefe"); APA 7 names only the publisher |
+| Reference access phrase | Flags APA 6 „Zugriff am …" and „Verfügbar unter" before URLs; „Abgerufen am …, von" stays allowed |
 | Reference link verification | DOIs are verified against CrossRef — flags mismatches where the DOI resolves to a different source than the reference claims; URLs cannot be verified from the browser (status codes are inaccessible via cross-origin fetch) and are noted for manual review |
 | Unconverted markup symbols | Flags markdown asterisks (`*word*`, `**word**`) left in the document from AI-generated or pasted content that should be converted to Word formatting |
 
@@ -74,6 +76,32 @@ APA Coach runs entirely in the browser using three layers:
 3. **Reference link verification** (`src/checks/verifyReferenceLinks.js`) — After formatting checks complete, each reference's DOI or URL is verified asynchronously. DOIs are checked against the [CrossRef API](https://api.crossref.org); if the returned title, author, or year disagrees with the reference, an orange warning card is shown. URLs cannot be verified for status codes from the browser (cross-origin fetches return opaque responses with no status), so they are noted for manual review. Up to 5 references are verified concurrently, bounded by a 13-second global timeout. Results are cached for the session so re-uploading the same paper doesn't repeat network requests.
 
 4. **UI** (`src/browser/main.jsx`) — A React interface renders the structured report. Results are grouped by status, with color-coded badges and expandable fix instructions. A print stylesheet produces a clean paginated PDF when the student uses the Print / Save as PDF button.
+
+---
+
+## Desktop app (Tauri)
+
+The app ships as a Tauri v2 shell (ADR 0001): `src-tauri/` holds the Rust side, and the Vite build in `dist/` runs inside the webview.
+
+### Windows release
+
+Pushing a tag that starts with `v` runs `.github/workflows/release.yml` on a `windows-latest` runner. It builds the portable, unsigned `APA-Coach.exe` (no installer, no auto-update) and attaches it to a GitHub Release whose notes come from `.github/release-notes.md`. A tag with a suffix, such as `v1.0.0-rc.1`, creates a prerelease.
+
+### Local Linux dev build
+
+Linux builds are for development only.
+
+1. Install Rust with [rustup](https://rustup.rs/) and Node.js 22.
+2. Install Tauri's system libraries. On Debian/Ubuntu:
+   ```sh
+   sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+   ```
+   Other distributions: see [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/).
+3. Install the JavaScript dependencies: `npm install`.
+4. Start the app with hot reload: `npm run tauri dev`.
+5. Build a release binary without packaging: `npm run tauri -- build --no-bundle`. The binary lands in `src-tauri/target/release/APA-Coach`.
+
+`npm run dev` still serves the interface alone in a browser, and `npm test` runs the Check tests from Node.
 
 ---
 

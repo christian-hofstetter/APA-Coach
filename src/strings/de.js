@@ -33,6 +33,8 @@
 //             the Pasted text.
 // Rule ids are kebab-case, language-neutral and never change once released.
 
+const { toSentenceCase } = require("../checks/sentenceCase");
+
 const ui = {
   documentTitle: "APA Coach",
   logoAlt: "APA Coach",
@@ -113,12 +115,45 @@ const ui = {
   footerCopyright: "APA Coach © 2026 Patrick Frank",
   footerLicense: "Lizenz: GPL-3.0",
 
+  // About box („Über APA Coach“). URLs are shown as text because the desktop
+  // window does not open external links.
+  about: {
+    button: "Über APA Coach",
+    title: "Über APA Coach",
+    version: (version) => `Version ${version}`,
+    license: "Lizenz: GNU General Public License, Version 3 (GPL-3.0). Du darfst dieses Programm nutzen, verändern und weitergeben, sofern jede weitergegebene Fassung ebenfalls unter der GPL-3.0 mit Quellcode veröffentlicht wird.",
+    upstreamCredit: "Dieses Programm basiert auf APA Coach von Patrick Frank:",
+    upstreamUrl: "https://github.com/PatrickFrankAIU/APA-Coach",
+    sourceLabel: "Quellcode dieser Fassung:",
+    sourceUrl: "https://github.com/christian-hofstetter/APA-Coach",
+    close: "Schließen",
+  },
+
   offlineLinkCheck: {
     expected: "Jede DOI sollte zur zitierten Quelle führen. Jede URL sollte erreichbar sein und zur zitierten Seite führen.",
     foundText: "Keine Internetverbindung – die Links im Literaturverzeichnis wurden nicht geprüft. Die übrigen Ergebnisse sind vollständig.",
     found: "Nicht geprüft (offline)",
   },
 };
+
+// The same abbreviation in the other convention, for Finding examples:
+// „Hrsg.“ ↔ „Eds.“, „2. Aufl.“ ↔ „2nd ed.“, „S. 3–25“ ↔ „pp. 3–25“.
+function englishOrdinal(number) {
+  const n = Number(number);
+  if (n % 100 >= 11 && n % 100 <= 13) return `${n}th`;
+  return `${n}${{ 1: "st", 2: "nd", 3: "rd" }[n % 10] ?? "th"}`;
+}
+
+function swapAbbreviation(text) {
+  let match;
+  if (/^Hrsg\.$/u.test(text)) return "Eds.";
+  if (/^Eds?\.$/u.test(text)) return "Hrsg.";
+  if ((match = /^(\d+)\.\s*Aufl\.$/u.exec(text))) return `${englishOrdinal(match[1])} ed.`;
+  if ((match = /^(\d+)(?:st|nd|rd|th)\s+ed\.$/u.exec(text))) return `${match[1]}. Aufl.`;
+  if ((match = /^S\.\s*(.+)$/u.exec(text))) return `${/[–-]/u.test(match[1]) ? "pp." : "p."} ${match[1]}`;
+  if ((match = /^pp?\.\s*(.+)$/u.exec(text))) return `S. ${match[1]}`;
+  return text;
+}
 
 const categories = {
   citations: "Zitationen im Text",
@@ -439,14 +474,6 @@ const rules = {
       },
     },
   },
-  "citation-title-format": {
-    name: "Titel in Zitationen",
-    category: "citations",
-    howToFix: [
-        "Check the title's formatting (italics or quotation marks) in both the in-text citation and the References entry — they must match.",
-        "Select the entire title in the citation and reapply the formatting so it's consistent from start to finish, not partially applied.",
-    ],
-  },
   "uncited-references": {
     name: "Nicht zitierte Literaturangaben",
     category: "citations",
@@ -549,29 +576,37 @@ const rules = {
     name: "Groß- und Kleinschreibung englischer Titel",
     category: "references",
     howToFix: [
-        "Capitalize the first letter of the first word of the title.",
-        "Capitalize the first letter of the first word of the subtitle (after the colon).",
-        "Example — correct: \"The effects of social media on academic performance\"",
-        "Example — incorrect: \"The Effects of Social Media on Academic Performance\"",
-        "Proper nouns (names of people, places, organizations, brands) stay capitalized: \"Facebook\", \"United States\", \"COVID-19\".",
-        "Note: This check may flag titles containing correctly capitalized proper nouns (e.g., \"African American\"), and may miss titles where every word is capitalized with no lowercase words in between. When in doubt, review manually.",
+      "Schreibe englische Titel in Satzschreibung (sentence case): groß nur das erste Wort, das erste Wort nach einem Doppelpunkt und Eigennamen.",
+      "Eigennamen und Abkürzungen bleiben groß: „Freud“, „United States“, „IBM SPSS“, „COVID-19“.",
+      "Deutsche Titel behalten die Großschreibung der Substantive; sie werden hier nicht geprüft.",
+      "Zeitschriftennamen behalten ihre eigene Schreibweise: „Journal of Educational Psychology“.",
+      "Hinweis: Die Regel kann richtig geschriebene Eigennamen aus mehreren Wörtern („African American“) markieren. Prüfe solche Stellen selbst.",
     ],
     example: {
-      label: "Englische Titel stehen in Satzschreibung: Groß geschrieben werden nur das erste Wort, das erste Wort nach einem Doppelpunkt und Eigennamen.",
-      wrong: { tag: "✗ Falsch (Title Case)", lines: [{ kind: "ref", text: "Smith, J. A. (2023). *The Effects of Social Media on Student Academic Performance.* Publisher." }] },
-      right: { tag: "✓ Richtig (Satzschreibung)", lines: [{ kind: "ref", text: "Smith, J. A. (2023). *The effects of social media on student academic performance.* Publisher." }] },
+      label: "Englische Titel stehen in Satzschreibung, der Zeitschriftenname nicht:",
+      wrong: { tag: "✗ Title Case", lines: [{ kind: "ref", text: "Gruber, H., & Mandl, H. (2000). ==Expertise and the Development of Professional Competence==. Journal of Educational Psychology, 92(3), 455–469." }] },
+      right: { tag: "✓ Satzschreibung", lines: [{ kind: "ref", text: "Gruber, H., & Mandl, H. (2000). Expertise and the development of professional competence. Journal of Educational Psychology, 92(3), 455–469." }] },
     },
-  },
-  "reference-italics": {
-    name: "Kursivschrift",
-    category: "references",
-    howToFix: [
-        "Book, report, and standalone work titles should be italicized.",
-        "Journal article and book chapter titles should NOT be italicized — remove any italic formatting.",
-        "For journal articles: italicize only the journal name and volume number. The issue number in parentheses and page range should not be italic.",
-        "Write journal titles in full — do not abbreviate: \"International Journal of Information and Learning Technology\", not \"Int. J. Inf. Learn. Technol.\"",
-        "In Word, select the text and press Ctrl+I (Cmd+I on Mac) to toggle italic.",
-    ],
+    card: {
+      expected: "Englische Titel stehen in Satzschreibung: groß nur das erste Wort, das erste Wort nach einem Doppelpunkt und Eigennamen. Deutsche Titel und Zeitschriftennamen behalten ihre Großschreibung.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 englischer Titel steht nicht in Satzschreibung."
+          : `${count} englische Titel stehen nicht in Satzschreibung.`,
+      foundPass: "Alle englischen Titel stehen in Satzschreibung.",
+    },
+    findings: {
+      "title-case": {
+        message: "Dieser englische Titel ist in Title Case geschrieben. APA 7 verlangt Satzschreibung: Nur das erste Wort, das erste Wort nach einem Doppelpunkt und Eigennamen werden großgeschrieben.",
+        howToFix: "Schreibe alle anderen Wörter klein. Eigennamen und Abkürzungen bleiben groß.",
+        example: (text) => toSentenceCase(text),
+      },
+      "subtitle-lowercase": {
+        message: "Nach dem Doppelpunkt beginnt ein Untertitel. In Satzschreibung wird sein erstes Wort großgeschrieben.",
+        howToFix: "Schreibe das erste Wort nach dem Doppelpunkt groß.",
+        example: (text) => toSentenceCase(text),
+      },
+    },
   },
   "reference-punctuation": {
     name: "Band, Heft und Seiten",
@@ -612,7 +647,7 @@ const rules = {
     ],
   },
   "reference-forbidden-phrases": {
-    name: "Veraltete Formulierungen („Zugriff am …“)",
+    name: "Veraltete Formulierungen („Available at“, „accessed“)",
     category: "references",
     howToFix: [
         "APA does not use \"Available at\" before a URL — write the URL directly without that phrase.",
@@ -643,6 +678,108 @@ const rules = {
         "Replace it with a peer-reviewed article, textbook, or credible institutional source.",
         "Search your library database (ProQuest, EBSCOhost) for a credible alternative on the same topic.",
     ],
+  },
+  "reference-abbreviation-convention": {
+    name: "Abkürzungen („Hrsg.“ oder „Eds.“)",
+    category: "references",
+    howToFix: [
+      "Deutsche Literaturangaben verwenden deutsche Abkürzungen: „(Hrsg.)“, „(2. Aufl.)“, „(S. 3–25)“.",
+      "Englische Literaturangaben dürfen englische Abkürzungen verwenden: „(Ed.)“ bzw. „(Eds.)“, „(2nd ed.)“, „(pp. 77–92)“ – oder ebenfalls die deutschen.",
+      "Entscheide dich für eine der beiden Konventionen und halte sie im ganzen Literaturverzeichnis durch.",
+    ],
+    example: {
+      label: "Jede Literaturangabe in ihrer Sprache – einheitlich im ganzen Verzeichnis:",
+      wrong: { tag: "✗ Gemischt", lines: [
+        { kind: "ref", text: "Baddeley, A. D. (2000). Short-term and working memory. In E. Tulving & F. I. M. Craik (==Hrsg.==), *The Oxford handbook of memory* (S. 77–92). Oxford University Press." },
+        { kind: "ref", text: "Field, A. (2013). *Discovering statistics using IBM SPSS statistics* (==4th ed.==). Sage." },
+      ] },
+      right: { tag: "✓ Passend zur Sprache", lines: [
+        { kind: "ref", text: "Baddeley, A. D. (2000). Short-term and working memory. In E. Tulving & F. I. M. Craik (Eds.), *The Oxford handbook of memory* (pp. 77–92). Oxford University Press." },
+        { kind: "ref", text: "Field, A. (2013). *Discovering statistics using IBM SPSS statistics* (4th ed.). Sage." },
+      ] },
+    },
+    card: {
+      expected: "Deutsche Literaturangaben verwenden „Hrsg.“, „Aufl.“ und „S.“. Englische dürfen „Eds.“, „ed.“ und „pp.“ verwenden – aber einheitlich im ganzen Literaturverzeichnis.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Literaturangabe weicht von der Abkürzungskonvention des Literaturverzeichnisses ab."
+          : `${count} Literaturangaben weichen von der Abkürzungskonvention des Literaturverzeichnisses ab.`,
+      foundPass: "Die Abkürzungen passen zur Sprache der Literaturangaben und sind einheitlich.",
+    },
+    findings: {
+      mixed: {
+        message: "Dein Literaturverzeichnis mischt bei englischen Literaturangaben deutsche und englische Abkürzungen. Diese Abkürzung folgt der selteneren Konvention.",
+        howToFix: "Verwende in allen englischen Literaturangaben dieselbe Konvention: entweder überall „Eds.“, „ed.“ und „pp.“ oder überall „Hrsg.“, „Aufl.“ und „S.“. Bei nur einer Herausgeberin oder einem Herausgeber heißt es „Ed.“.",
+        example: (text) => swapAbbreviation(text),
+      },
+      "english-in-german-entry": {
+        message: "Diese Literaturangabe ist deutsch, verwendet aber eine englische Abkürzung.",
+        howToFix: "Deutsche Literaturangaben verwenden immer die deutschen Abkürzungen „Hrsg.“, „Aufl.“ und „S.“.",
+        example: (text) => swapAbbreviation(text),
+      },
+    },
+  },
+  "reference-publisher-location": {
+    name: "Verlagsort (APA 6)",
+    category: "references",
+    howToFix: [
+      "APA 7 nennt nur den Verlag, nicht mehr den Verlagsort.",
+      "Lösche den Ort und den Doppelpunkt vor dem Verlag: „Hogrefe.“ statt „Göttingen: Hogrefe.“",
+    ],
+    example: {
+      label: "Nur der Verlag, ohne Ort:",
+      wrong: { tag: "✗ APA 6", lines: [{ kind: "ref", text: "Kanning, U. P. (2019). *Standards der Personaldiagnostik* (2. Aufl.). ==Göttingen: Hogrefe==." }] },
+      right: { tag: "✓ APA 7", lines: [{ kind: "ref", text: "Kanning, U. P. (2019). *Standards der Personaldiagnostik* (2. Aufl.). Hogrefe." }] },
+    },
+    card: {
+      expected: "APA 7 nennt nur den Verlag, ohne Verlagsort: „Hogrefe.“ statt „Göttingen: Hogrefe.“",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Literaturangabe nennt noch den Verlagsort (APA 6)."
+          : `${count} Literaturangaben nennen noch den Verlagsort (APA 6).`,
+      foundPass: "Keine Literaturangabe nennt einen Verlagsort.",
+    },
+    findings: {
+      location: {
+        message: "Hier steht ein Verlagsort vor dem Verlag. Das ist APA-6-Stil; APA 7 nennt nur den Verlag.",
+        howToFix: "Lösche den Ort und den Doppelpunkt, sodass nur der Verlag stehen bleibt.",
+        example: (text) => text.replace(/^[^:]*:\s*/u, ""),
+      },
+    },
+  },
+  "reference-access-phrase": {
+    name: "„Zugriff am … Verfügbar unter“ (APA 6)",
+    category: "references",
+    howToFix: [
+      "APA 7 setzt die URL ohne Vorspann ans Ende der Literaturangabe.",
+      "Lösche „Zugriff am …“ samt Datum und „Verfügbar unter“.",
+      "Nur bei Seiten, die sich laufend ändern, gibst du ein Abrufdatum an: „Abgerufen am 12. Mai 2022, von https://…“.",
+    ],
+    example: {
+      label: "Die URL steht ohne Vorspann am Ende:",
+      wrong: { tag: "✗ APA 6", lines: [{ kind: "ref", text: "Statistisches Bundesamt. (2020). *Bevölkerung nach Altersgruppen.* ==Zugriff am 12.05.2022. Verfügbar unter== https://www.destatis.de/DE/Themen/bevoelkerung.html" }] },
+      right: { tag: "✓ APA 7", lines: [{ kind: "ref", text: "Statistisches Bundesamt. (2020). *Bevölkerung nach Altersgruppen.* https://www.destatis.de/DE/Themen/bevoelkerung.html" }] },
+    },
+    card: {
+      expected: "APA 7 setzt die URL ohne „Zugriff am …“ und „Verfügbar unter“ ans Ende. Ein Abrufdatum („Abgerufen am …, von“) nur bei Seiten, die sich ändern.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Literaturangabe verwendet noch „Zugriff am …“ oder „Verfügbar unter“ (APA 6)."
+          : `${count} Literaturangaben verwenden noch „Zugriff am …“ oder „Verfügbar unter“ (APA 6).`,
+      foundPass: "Keine Literaturangabe verwendet „Zugriff am …“ oder „Verfügbar unter“.",
+    },
+    findings: {
+      "access-date": {
+        message: "„Zugriff am …“ ist APA-6-Stil. APA 7 braucht meist kein Zugriffsdatum.",
+        howToFix: "Lösche das Zugriffsdatum. Nur bei Seiten, die sich laufend ändern: „Abgerufen am 12. Mai 2022, von https://…“.",
+        example: "Statistisches Bundesamt. (2020). Bevölkerung nach Altersgruppen. https://www.destatis.de/…",
+      },
+      "available-under": {
+        message: "„Verfügbar unter“ ist APA-6-Stil. In APA 7 steht die URL ohne Vorspann am Ende.",
+        howToFix: "Lösche „Verfügbar unter“ und lass nur die URL stehen.",
+        example: "Statistisches Bundesamt. (2020). Bevölkerung nach Altersgruppen. https://www.destatis.de/…",
+      },
+    },
   },
   "reference-link-verification": {
     name: "Erreichbarkeit von DOIs und URLs",
