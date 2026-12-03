@@ -18,13 +18,15 @@
 
 const { ruleText } = require("../strings/de");
 
-function resolve(value, text) {
-  return typeof value === "function" ? value(text) : value;
+function resolve(value, text, data) {
+  return typeof value === "function" ? value(text, data) : value;
 }
 
 // paragraph: one entry of extracted.paragraphs (it carries `.start`).
 // index/length: the flagged span's position inside paragraph.text.
-function findingInParagraph(ruleId, kind, paragraph, index, length) {
+// data: optional extra values the string table functions receive as their
+// second argument, e.g. the entry an out-of-order entry belongs before.
+function findingInParagraph(ruleId, kind, paragraph, index, length, data) {
   const texts = ruleText(ruleId).findings?.[kind];
   if (!texts) throw new Error(`No Finding text for ${ruleId}/${kind} in src/strings/de.js`);
   const start = paragraph.start + index;
@@ -35,10 +37,23 @@ function findingInParagraph(ruleId, kind, paragraph, index, length) {
     start,
     end: start + length,
     text,
-    message: resolve(texts.message, text),
-    howToFix: resolve(texts.howToFix, text),
-    example: resolve(texts.example, text),
+    message: resolve(texts.message, text, data),
+    howToFix: resolve(texts.howToFix, text, data),
+    example: resolve(texts.example, text, data),
   };
+}
+
+// A Finding in a Reference entry that may span several lines of the Pasted text.
+// entry: a merged Reference entry (its `segments` say which part of entry.text
+// came from which original paragraph). index/length locate the span inside
+// entry.text; a span running past the end of a line is cut at that line's end,
+// so the Finding still maps exactly onto the Pasted text.
+function findingInEntry(ruleId, kind, entry, index, length, data) {
+  const segments = entry.segments ?? [{ mergedStart: 0, paragraph: entry, paraStart: 0, length: entry.text.length }];
+  const segment = segments.find((s) => index >= s.mergedStart && index < s.mergedStart + s.length) ?? segments[0];
+  const offset = index - segment.mergedStart;
+  const clamped = Math.max(0, Math.min(length, segment.length - offset));
+  return findingInParagraph(ruleId, kind, segment.paragraph, segment.paraStart + offset, clamped, data);
 }
 
 // All Findings of a CheckResult's Rules in text order, for the Annotated view.
@@ -46,4 +61,4 @@ function sortFindings(findings) {
   return [...findings].sort((a, b) => a.start - b.start || a.end - b.end || a.ruleId.localeCompare(b.ruleId));
 }
 
-module.exports = { findingInParagraph, sortFindings };
+module.exports = { findingInParagraph, findingInEntry, sortFindings };

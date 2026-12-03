@@ -1,5 +1,5 @@
 const { ruleText } = require("../strings/de");
-const { findingInParagraph } = require("./findings");
+const { findingInParagraph, findingInEntry } = require("./findings");
 const {
   PARTICLE,
   WORD_START,
@@ -572,22 +572,32 @@ function groupReferenceEntries(referenceParagraphs) {
   return groups;
 }
 
+// Joins a Reference entry spread over several lines into one text. `segments`
+// records which part of the joined text came from which line, so Findings can
+// be positioned in the Pasted text (findingInEntry in ./findings).
 function mergeReferenceGroup(group) {
   if (group.length === 1) return group[0];
   let text = group[0].text;
   const runs = [...(group[0].runs || [])];
+  const segments = [{ mergedStart: 0, paragraph: group[0], paraStart: 0, length: text.length }];
+  const trimJoinedEnd = () => {
+    text = text.trimEnd();
+    const last = segments[segments.length - 1];
+    last.length = Math.min(last.length, text.length - last.mergedStart);
+  };
   for (let i = 1; i < group.length; i++) {
     const cont = group[i].text;
+    const contTrimmed = cont.trimStart();
     // Preserve hyphenated word breaks (e.g. "E-" + "Commerce" → "E-Commerce")
     // otherwise join with a space
-    if (/\-$/.test(text.trimEnd()) && /^\p{L}/u.test(cont.trimStart())) {
-      text = text.trimEnd() + cont.trimStart();
-    } else {
-      text = text.trimEnd() + " " + cont.trimStart();
-    }
+    const keepHyphenBreak = /\-$/.test(text.trimEnd()) && /^\p{L}/u.test(contTrimmed);
+    trimJoinedEnd();
+    if (!keepHyphenBreak) text += " ";
+    segments.push({ mergedStart: text.length, paragraph: group[i], paraStart: cont.length - contTrimmed.length, length: contTrimmed.length });
+    text += contTrimmed;
     for (const run of (group[i].runs || [])) runs.push(run);
   }
-  return { ...group[0], text, runs, isMerged: true, mergedFrom: group };
+  return { ...group[0], text, runs, isMerged: true, mergedFrom: group, segments };
 }
 
 function getMergedReferenceEntries(referenceParagraphs) {
@@ -1240,152 +1250,135 @@ const FULL_NAME_RE = new RegExp(`${WORD_START}\\p{L}{2,}(?!\\.)`, "u");
 // A single capital initial without its period ("J" rather than "J.").
 const MISSING_INITIAL_PERIOD_RE = new RegExp(`${WORD_START}\\p{Lu}(?!\\.)`, "u");
 
-function checkReferenceAuthors(extracted, referencesHeading) {
-  const id = "reference-authors";
-  const expected = 'APA requires authors in "Last, F. M." format with "&" (not "and") before the final author.';
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
-
-  if (entryParagraphs.length === 0) {
-    return {
-      id, status: "review", passed: false, expected, expectedText: expected,
-      foundText: "APA Coach could not find reference entries to check author formatting.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "No references found", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
-    };
-  }
-
-  const failures = [];
-  const unknowns = [];
-  const details = [];
-  const missingItems = [];
-
-  for (const p of entryParagraphs) {
-    const parsed = parseReferenceEntry(p);
-    if (!parsed.authorsRaw) { unknowns.push(p); continue; }
-    const authors = parsed.authorsRaw;
-    const preview = authors.length > 70 ? authors.slice(0, 70) + "…" : authors;
-    const refLabel = parsed.authorsRaw.split(",")[0] + (parsed.year ? ` (${parsed.year})` : "");
-    let failed = false;
-    let failureDetail = null;
-
-    if (/,\s+and\s+\p{L}/iu.test(authors)) {
-      failures.push(p);
-      failureDetail = `Use "&" instead of "and" between authors: "${preview}"`;
-      details.push(failureDetail);
-      failed = true;
-    }
-    if (/\bet\.?\s*al\.?\b/i.test(authors)) {
-      if (!failed) failures.push(p);
-      failureDetail = `"et al." should not appear in a reference entry — list all authors or use the 21+ format.`;
-      details.push(failureDetail);
-      failed = true;
-    }
-
-    // Check each individual author token.
-    // APA separates authors with ", " (and ", & " before the last), so the boundary between
-    // two authors always looks like: <initial>., <LastName>... or <initial>. & <LastName>...
-    // Lookbehind keeps the period with the token so "S." doesn't become "S" (false positive).
-    const authorTokens = authors.split(AUTHOR_BOUNDARY_RE);
-    for (const token of authorTokens) {
-      const trimmed = token.trim();
-      if (!trimmed) continue;
-
-      // Expect "Last, I." or "Last, I. M." — must have a comma
-      const commaIdx = trimmed.indexOf(",");
-      if (commaIdx === -1) continue; // can't check without comma
-
-      const lastName = trimmed.slice(0, commaIdx).trim();
-      const initialsRaw = trimmed.slice(commaIdx + 1).trim();
-
-      // "First Last" format: last name contains a space, suggesting the whole author
-      // string is in First Last order rather than Last, F. order
-      if (/\s/.test(lastName) && !STARTS_WITH_PARTICLE_RE.test(lastName)) {
-        if (!failed) failures.push(p);
-        failureDetail = `Authors appear to be listed first-name first — use "Last, F." format instead.`;
-        details.push(failureDetail);
-        failed = true;
-        break;
-      }
-
-      // All-caps last name: e.g. HALLETT
-      if (lastName.length > 1 && lastName === lastName.toUpperCase() && /^\p{Lu}/u.test(lastName)) {
-        if (!failed) failures.push(p);
-        const titleCased = lastName[0] + lastName.slice(1).toLowerCase();
-        failureDetail = `Last name is all caps — write "${titleCased}" not "${lastName}"`;
-        details.push(failureDetail);
-        failed = true;
-        break;
-      }
-
-      // Last name doesn't start with uppercase — allow lowercase particles (da, de, di, van, von, le, la, etc.)
-      if (lastName.length > 0 && !/^\p{Lu}/u.test(lastName)) {
-        const hasParticle = /^(?:da|de|del|della|di|do|dos|du|van|van der|von|le|la|l'|al|bin|binti|bt)\s+\p{Lu}/iu.test(lastName);
-        if (!hasParticle) {
-          if (!failed) failures.push(p);
-          failureDetail = `Last name should start with a capital letter: "${lastName}" in "${preview}"`;
-          details.push(failureDetail);
-          failed = true;
-          break;
-        }
-      }
-
-      // Full first name instead of initial: a word of 2+ letters with no trailing period
-      // e.g. "Scharon" or "Jane" — match a word that is 2+ alpha chars
-      if (FULL_NAME_RE.test(initialsRaw)) {
-        // Allow "Jr." or "Sr." suffixes — ignore those
-        const withoutSuffix = initialsRaw.replace(/\b(Jr|Sr|II|III|IV)\b\.?/gi, "").trim();
-        if (FULL_NAME_RE.test(withoutSuffix)) {
-          const fullNameMatch = withoutSuffix.match(FULL_NAME_RE);
-          const fullName = fullNameMatch ? fullNameMatch[0] : initialsRaw.trim();
-          const suggested = `${lastName}, ${fullName[0].toUpperCase()}.`;
-          if (!failed) failures.push(p);
-          failureDetail = `Full name used instead of initial — write "${suggested}" not "${lastName}, ${fullName}"`;
-          details.push(failureDetail);
-          failed = true;
-          break;
-        }
-      }
-
-      // Missing period after an initial: a single uppercase letter not followed by a period
-      // e.g. "J R" or "J," or trailing "J"
-      if (MISSING_INITIAL_PERIOD_RE.test(initialsRaw)) {
-        if (!failed) failures.push(p);
-        failureDetail = `Initial is missing a period — use "J." not "J": "${preview}"`;
-        details.push(failureDetail);
-        failed = true;
-        break;
-      }
-
-      // Missing space between initials: "J.R." should be "J. R."
-      if (/\.\p{Lu}/u.test(initialsRaw)) {
-        if (!failed) failures.push(p);
-        failureDetail = `Missing space between initials — use "J. R." not "J.R.": "${preview}"`;
-        details.push(failureDetail);
-        failed = true;
-        break;
-      }
-    }
-
-    if (failed && failureDetail) {
-      missingItems.push(`${refLabel}: ${failureDetail}`);
-    }
-  }
-
-  const foundText =
-    failures.length > 0
-      ? `${failures.length} reference${failures.length === 1 ? "" : "s"} appear to have author formatting issues.`
-      : unknowns.length > 0
-        ? "APA Coach could not verify author format for some references — please review manually."
-        : "Reference author formatting appears correct.";
-
+// The result of a Reference entry Rule when there are no entries to check.
+function noReferenceEntriesResult(id, foundText) {
+  const card = ruleText(id).card;
   return {
-    ...finishCheck(id, expected, foundText, entryParagraphs, failures, unknowns, details,
-      getHowToFix(id), [APA_AUTHORS_RESOURCE]),
-    missingItems: missingItems.length > 0 ? missingItems : [],
-    missingItemsLabel: missingItems.length > 0 ? "Author formatting issues:" : "",
+    id, status: "review", passed: false, expected: card.expected, expectedText: card.expected,
+    foundText: foundText ?? card.foundNone,
+    applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
+    found: foundText ?? card.foundNone, applicableParagraphs: 0,
+    details: [], howToFix: [], resources: [], missingItems: [], missingItemsLabel: "", findings: [],
   };
 }
+
+// Builds a Reference entry Rule's result from its Findings: an entry with at
+// least one Finding fails the Rule.
+function finishEntryCheck(id, entries, findingsByEntry, unknowns = []) {
+  const card = ruleText(id).card;
+  const failures = entries.filter((entry) => findingsByEntry.get(entry)?.length > 0);
+  const findings = failures.flatMap((entry) => findingsByEntry.get(entry));
+  const details = findings.map((finding) => `„${finding.text}“: ${finding.message}`);
+  const foundText = failures.length > 0
+    ? card.foundFail(failures.length)
+    : unknowns.length > 0 ? card.foundUnknown : card.foundPass;
+  return {
+    ...finishCheck(id, card.expected, foundText, entries, failures, unknowns, details, getHowToFix(id), []),
+    findings,
+    missingItems: details,
+    missingItemsLabel: details.length > 0 ? card.itemsLabel : "",
+  };
+}
+
+// Splits `text` at every match of the global regex `boundaryRe`, keeping each
+// piece's offset in `text`.
+function splitWithOffsets(text, boundaryRe) {
+  const pieces = [];
+  let start = 0;
+  for (const match of text.matchAll(boundaryRe)) {
+    pieces.push({ text: text.slice(start, match.index), index: start });
+    start = match.index + match[0].length;
+  }
+  pieces.push({ text: text.slice(start), index: start });
+  return pieces;
+}
+
+// Where one author ends and the next begins, including a wrong „und“/„and“
+// before the last author (flagged separately), so each author is checked alone.
+const AUTHOR_TOKEN_SPLIT_RE = new RegExp(
+  `${AUTHOR_BOUNDARY_RE.source}|(?<=\\p{Lu}\\.),?\\s+(?:and|und)\\s+(?=\\p{Lu}|${PARTICLE}\\s+\\p{Lu})`,
+  "gu",
+);
+// „and“ or „und“ between two authors, right after an initial: "Müller, A., und Schäfer".
+const AUTHOR_AND_WORD_RE = new RegExp(`(?<=\\p{Lu}\\.,?\\s+)(?:and|und)(?=\\s+(?:\\p{Lu}|${PARTICLE}\\s+\\p{Lu}))`, "gu");
+// „&“ right after an initial with no comma in between: "Müller, A. & Schäfer".
+const AMPERSAND_WITHOUT_COMMA_RE = /(?<!\p{L})\p{Lu}\.\s*&/gu;
+const ET_AL_RE = new RegExp(`${WORD_START}et\\.?\\s*al\\.?`, "gu");
+const NAME_SUFFIX_RE = /(?<!\p{L})(?:Jr|Sr|II|III|IV)(?!\p{L})\.?/gu;
+const MISSING_INITIAL_SPACE_RE = /\p{Lu}\.(?:\p{Lu}\.?)+/u;
+
+// The first problem in one author ("Müller, J." is right), as [kind, index,
+// length] relative to the author token, or null.
+function findAuthorTokenProblem(token) {
+  const commaIdx = token.indexOf(",");
+  if (commaIdx === -1) return null; // a group author or unparseable: nothing to check
+  const lastName = token.slice(0, commaIdx).trim();
+  const lastNameIdx = token.indexOf(lastName);
+  const initialsIdx = commaIdx + 1;
+  // The initials end at the next comma: "Schultheiß, J, Petermann, F." was not
+  // split into two authors (no period after "J"), and "Petermann" is not an initial.
+  const nextComma = token.indexOf(",", initialsIdx);
+  const initialsRaw = token.slice(initialsIdx, nextComma === -1 ? undefined : nextComma);
+
+  if (/\s/.test(lastName) && !STARTS_WITH_PARTICLE_RE.test(lastName)) {
+    return ["first-name-first", lastNameIdx, lastName.length];
+  }
+  // All capitals ("SCHULTHEIß": ß has no capital in common use, so it is ignored).
+  if (/^\p{Lu}{2}/u.test(lastName) && !/\p{Ll}/u.test(lastName.replace(/ß/g, ""))) {
+    return ["all-caps-surname", lastNameIdx, lastName.length];
+  }
+  if (lastName.length > 0 && !/^\p{Lu}/u.test(lastName) && !STARTS_WITH_PARTICLE_RE.test(lastName)) {
+    return ["lowercase-surname", lastNameIdx, lastName.length];
+  }
+  // Full first name instead of an initial ("Jürgen" rather than "J."); name
+  // suffixes like "Jr." are allowed.
+  const withoutSuffix = initialsRaw.replace(NAME_SUFFIX_RE, (m) => " ".repeat(m.length));
+  const fullName = withoutSuffix.match(FULL_NAME_RE);
+  if (fullName) return ["full-first-name", initialsIdx + fullName.index, fullName[0].length];
+  const noPeriod = withoutSuffix.match(MISSING_INITIAL_PERIOD_RE);
+  if (noPeriod) return ["missing-initial-period", initialsIdx + noPeriod.index, noPeriod[0].length];
+  const noSpace = initialsRaw.match(MISSING_INITIAL_SPACE_RE);
+  if (noSpace) return ["missing-initial-space", initialsIdx + noSpace.index, noSpace[0].length];
+  return null;
+}
+
+function checkReferenceAuthors(extracted, referencesHeading) {
+  const id = "reference-authors";
+  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
+  const entries = getMergedReferenceEntries(referenceParagraphs);
+  if (entries.length === 0) return noReferenceEntriesResult(id);
+
+  const unknowns = [];
+  const findingsByEntry = new Map();
+
+  for (const entry of entries) {
+    const parsed = parseReferenceEntry(entry);
+    if (!parsed.authorsRaw) { unknowns.push(entry); continue; }
+    const authors = parsed.authorsRaw;
+    // parseReferenceEntry trims the entry, so the authors start after its indent.
+    const authorsStart = entry.text.length - entry.text.trimStart().length;
+    const entryFindings = [];
+    const flag = (kind, index, length) =>
+      entryFindings.push(findingInEntry(id, kind, entry, authorsStart + index, length));
+
+    for (const m of authors.matchAll(AUTHOR_AND_WORD_RE)) flag("and-instead-of-ampersand", m.index, m[0].length);
+    for (const m of authors.matchAll(AMPERSAND_WITHOUT_COMMA_RE)) flag("missing-comma-before-ampersand", m.index, m[0].length);
+    for (const m of authors.matchAll(ET_AL_RE)) flag("et-al", m.index, m[0].length);
+
+    for (const token of splitWithOffsets(authors, AUTHOR_TOKEN_SPLIT_RE)) {
+      const problem = findAuthorTokenProblem(token.text);
+      if (problem) {
+        const [kind, index, length] = problem;
+        flag(kind, token.index + index, length);
+      }
+    }
+    entryFindings.sort((a, b) => a.start - b.start);
+    findingsByEntry.set(entry, entryFindings);
+  }
+
+  return finishEntryCheck(id, entries, findingsByEntry, unknowns);
+}
+
 
 function checkReferenceYear(extracted, referencesHeading) {
   const id = "reference-year-format";

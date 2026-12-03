@@ -313,15 +313,76 @@ const rules = {
     name: "Autorennamen",
     category: "references",
     howToFix: [
-        "List author names in Last, F. M. format — last name first, then initials with a period after each initial.",
-        "Use only initials, not full first or middle names: write \"Smith, J. A.\" not \"Smith, Jane Ann\".",
-        "Each initial must be followed by a period and a space: \"J. R.\" not \"JR\" or \"J R\".",
-        "Last names use normal title case — capitalize only the first letter: \"Hallett\" not \"HALLETT\".",
-        "Separate two authors with \", & \" — use \"&\" not \"and\".",
-        "For 3–20 authors, list all of them separated by commas, with \"&\" before the last.",
-        "For 21+ authors, list the first 19, then an ellipsis (…), then the last author.",
-        "Do not use \"et al.\" in a reference entry — \"et al.\" is only for in-text citations.",
+        "Schreibe jeden Namen als „Nachname, Initialen“: zuerst der Nachname, dann die Anfangsbuchstaben der Vornamen, jeweils mit Punkt.",
+        "Nur Initialen, keine ausgeschriebenen Vornamen: „Müller, J. A.“, nicht „Müller, Jürgen Andreas“.",
+        "Nach jeder Initiale folgen ein Punkt und ein Leerzeichen: „J. A.“, nicht „JA“, „J A“ oder „J.A.“.",
+        "Nachnamen normal schreiben, nicht in Großbuchstaben: „Müller“, nicht „MÜLLER“.",
+        "Vor dem letzten Namen stehen ein Komma und „&“, auch bei nur zwei Namen: „Müller, A., & Özdemir, B.“ – nicht „und“ und nicht „&“ ohne Komma.",
+        "Bis zu 20 Namen werden alle aufgeführt. Bei 21 und mehr: die ersten 19, dann „…“, dann der letzte Name (ohne „&“).",
+        "„et al.“ gehört nur in Zitationen im Text, nie ins Literaturverzeichnis.",
     ],
+    example: {
+      label: "Komma und „&“ vor dem letzten Namen, Vornamen als Initialen:",
+      wrong: { tag: "✗ Falsch", lines: [{ kind: "ref", text: "Klicpera, Christian, Gasteiger-Klicpera, B. ==&== Besic, E. (2019). *Psychische Störungen im Kindes- und Jugendalter* (2. Aufl.). Facultas." }] },
+      right: { tag: "✓ Richtig", lines: [{ kind: "ref", text: "Klicpera, C., Gasteiger-Klicpera, B., & Besic, E. (2019). *Psychische Störungen im Kindes- und Jugendalter* (2. Aufl.). Facultas." }] },
+    },
+    card: {
+      expected: "Autorinnen und Autoren stehen als „Nachname, Initialen“; vor dem letzten Namen stehen ein Komma und „&“: „Müller, A., & Özdemir, B.“",
+      foundNone: "Keine Literaturangaben gefunden, deren Autorennamen geprüft werden könnten.",
+      foundFail: (count) => count === 1
+        ? "1 Literaturangabe hat ein Problem bei den Autorennamen."
+        : `${count} Literaturangaben haben Probleme bei den Autorennamen.`,
+      foundUnknown: "Bei einigen Literaturangaben konnten die Autorennamen nicht erkannt werden – bitte selbst prüfen.",
+      foundPass: "Die Autorennamen sind korrekt angegeben.",
+      itemsLabel: "Probleme bei Autorennamen:",
+    },
+    findings: {
+      "and-instead-of-ampersand": {
+        message: (text) => `Zwischen den letzten beiden Namen steht im Literaturverzeichnis „&“, nicht „${text}“.`,
+        howToFix: "Ersetze das Wort durch „&“ und setze davor ein Komma.",
+        example: "Müller, A., & Özdemir, B.",
+      },
+      "missing-comma-before-ampersand": {
+        message: "Vor „&“ fehlt das Komma. Nach APA 7 steht vor dem letzten Namen immer „, &“ – auch bei nur zwei Namen.",
+        howToFix: "Setze direkt nach der letzten Initiale ein Komma vor das „&“.",
+        example: (text) => text.replace(/\.\s*&$/, "., &"),
+      },
+      "et-al": {
+        message: "„et al.“ steht nur in Zitationen im Text. Im Literaturverzeichnis werden alle Namen aufgeführt (bis zu 20).",
+        howToFix: "Ersetze „et al.“ durch die übrigen Namen, mit „, &“ vor dem letzten.",
+        example: "Müller, A., Schäfer, B., & Özdemir, C.",
+      },
+      "first-name-first": {
+        message: "Hier scheint der Vorname vor dem Nachnamen zu stehen. Im Literaturverzeichnis steht zuerst der Nachname.",
+        howToFix: "Schreibe den Namen als „Nachname, Initialen“.",
+        example: "Müller, J.",
+      },
+      "all-caps-surname": {
+        message: "Der Nachname ist ganz in Großbuchstaben geschrieben.",
+        howToFix: "Schreibe nur den ersten Buchstaben groß.",
+        example: (text) => text[0] + text.slice(1).toLocaleLowerCase("de"),
+      },
+      "lowercase-surname": {
+        message: "Der Nachname beginnt mit einem Kleinbuchstaben.",
+        howToFix: "Schreibe den Nachnamen groß. Kleingeschrieben bleiben nur Namenszusätze wie „von“ oder „van“.",
+        example: (text) => text[0].toLocaleUpperCase("de") + text.slice(1),
+      },
+      "full-first-name": {
+        message: (text) => `Der Vorname „${text}“ ist ausgeschrieben. Im Literaturverzeichnis stehen nur Initialen.`,
+        howToFix: "Kürze den Vornamen auf seinen Anfangsbuchstaben mit Punkt.",
+        example: (text) => `${text[0]}.`,
+      },
+      "missing-initial-period": {
+        message: "Nach der Initiale fehlt der Punkt.",
+        howToFix: "Setze nach jeder Initiale einen Punkt.",
+        example: (text) => `${text}.`,
+      },
+      "missing-initial-space": {
+        message: "Zwischen den Initialen fehlt das Leerzeichen.",
+        howToFix: "Trenne die Initialen durch ein Leerzeichen.",
+        example: (text) => text.replace(/\.(?=\p{Lu})/gu, ". "),
+      },
+    },
   },
   "reference-year-format": {
     name: "Jahresangabe",
