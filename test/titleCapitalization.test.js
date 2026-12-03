@@ -60,9 +60,9 @@ test("no italics Rule remains, and the fixed note says italics aren't checked", 
   const text = [EN_ARTICLE, DE_BOOK].join("\n");
   const ids = check(text, "referenceList").rules.map((rule) => rule.id);
   assert.ok(!ids.includes("reference-italics"));
-  assert.ok(!ids.includes("citation-title-format"));
+  // citation-title-format came back in #13 checking quotation marks only
+  // (test/citationMatching.test.js).
   const { rules, ui } = require("../src/strings/de");
   assert.equal(rules["reference-italics"], undefined);
-  assert.equal(rules["citation-title-format"], undefined);
   assert.match(ui.formattingNotChecked, /Kursivschrift wird nicht geprüft/);
 });

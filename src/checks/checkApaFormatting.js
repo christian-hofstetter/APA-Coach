@@ -8,9 +8,17 @@ const {
   AUTHOR_AND,
   STARTS_WITH_PARTICLE_RE,
   NO_DATE,
-  normalizeNoDate,
+  IN_PRESS,
+  normalizeYear,
   stripDiacritics,
 } = require("./nameTokens");
+
+// The date of a Reference entry: a year (with letter), „n. d." or „in Druck"
+// (also "in press"), in parentheses and followed by a comma or the closing
+// parenthesis: "(2020)", "(2020, 8. Oktober)", "(n. d.)", "(in Druck)".
+const REFERENCE_DATE = `\\d{4}[a-z]?|${NO_DATE}|${IN_PRESS}`;
+const REFERENCE_DATE_START_RE = new RegExp(`\\((${REFERENCE_DATE})[,)]`, "iu");
+const REFERENCE_DATE_PAREN_RE = new RegExp(`\\((${REFERENCE_DATE})(?:,\\s*[^)]+)?\\)`, "u");
 const { detectEntryLanguage } = require("./entryLanguage");
 const { hasTitleCase, hasLowercaseSubtitle } = require("./sentenceCase");
 
@@ -172,7 +180,7 @@ function getReferenceEntryParagraphs(paragraphs, referencesHeading) {
 const BARE_YEAR_FALLBACK_RE = /\b((?:19|20)\d{2})\b(?=\s*\.(?:\s|$))/;
 
 function looksLikeReferenceEntryStart(paragraph) {
-  return /\((\d{4}[a-z]?|n\.\s?d\.)[,)]/i.test(paragraph.text) || BARE_YEAR_FALLBACK_RE.test(paragraph.text);
+  return REFERENCE_DATE_START_RE.test(paragraph.text) || BARE_YEAR_FALLBACK_RE.test(paragraph.text);
 }
 
 function extractReferenceKey(text) {
@@ -180,9 +188,9 @@ function extractReferenceKey(text) {
   // that fails — never as a general scan (see BARE_YEAR_FALLBACK_RE above). This
   // recovers a match key for entries missing the required parentheses, while the
   // separate "Reference year format" check still flags the missing parentheses.
-  const yearMatch = text.match(/\((\d{4}[a-z]?|n\.\s?d\.)[,)]/) || text.match(BARE_YEAR_FALLBACK_RE);
+  const yearMatch = text.match(REFERENCE_DATE_START_RE) || text.match(BARE_YEAR_FALLBACK_RE);
   if (!yearMatch) return null;
-  const year = normalizeNoDate(yearMatch[1]);
+  const year = normalizeYear(yearMatch[1]);
   const rawBefore = text.substring(0, yearMatch.index).trim(); // keep periods for glued match
   const beforeYear = rawBefore.replace(/\.\s*$/, "").trim();
   const commaIdx = beforeYear.indexOf(",");
@@ -220,10 +228,10 @@ function parseReferenceEntry(paragraph) {
 
   if (!text) return result;
 
-  const yearMatch = text.match(/\((\d{4}[a-z]?|n\.\s?d\.)(?:,\s*[^)]+)?\)/);
+  const yearMatch = text.match(REFERENCE_DATE_PAREN_RE);
   if (!yearMatch) return result;
 
-  result.year = normalizeNoDate(yearMatch[1]);
+  result.year = normalizeYear(yearMatch[1]);
 
   const beforeYear = text.slice(0, yearMatch.index).trim().replace(/[,;\s]+$/, "").trim();
   if (beforeYear) result.authorsRaw = beforeYear;
@@ -314,13 +322,12 @@ function classifyReferenceKind(parsed) {
 
 // Parses a single semicolon-separated segment of a parenthetical citation (e.g.
 // "Smith et al., 2020") into { lastName, year, source }, or null if it doesn't
-// contain a usable year. Shared by extractInlineCitationKeys (cross-document,
-// deduped) and the per-parenthetical / per-paragraph checks that need the
-// segment's own text preserved (alphabetical order, title-format consistency).
+// contain a usable year. Used by the citation alphabetical-order and
+// year-suffix Rules; matching uses findCitations below.
 function parseCitationSegment(segTrimmed) {
-  const yearM = segTrimmed.match(/\b(\d{4}[a-z]?)\b/) || segTrimmed.match(/(n\.\s?d\.)/);
+  const yearM = segTrimmed.match(CITATION_YEAR_RE);
   if (!yearM) return null;
-  const year = normalizeNoDate(yearM[1]);
+  const year = normalizeYear(yearM[1]);
   // Extract everything before the year as the author/title portion
   const beforeYear = segTrimmed.slice(0, yearM.index).replace(/[,\s]+$/, "").trim();
   if (!beforeYear) return null;
@@ -336,72 +343,100 @@ function parseCitationSegment(segTrimmed) {
   return { lastName, year, source: segTrimmed };
 }
 
-// "Müller & Schäfer (2020)", "Özdemir et al. (2019)", "von Goethe (1810)". Captures
-// the first surname (without a particle: „von" is also a German preposition) and
-// the year.
+// ─── In-text citations, positioned (#13) ─────────────────────────────────────
+
+// The date of one citation: a year (with letter), „n. d." or any form of „in Druck".
+const CITATION_YEAR_RE = new RegExp(`(?<!\\d)(\\d{4}[a-z]?)(?!\\d)|(${NO_DATE})|${WORD_START}(${IN_PRESS})`, "u");
+// Opening and closing quotation marks, German and English.
+const QUOTE_CHARS = "„“”\"‚‘’«»";
+const LEADING_QUOTE_RE = new RegExp(`^[${QUOTE_CHARS}]`, "u");
+const SURROUNDING_QUOTES_RE = new RegExp(`^[${QUOTE_CHARS}]+|[${QUOTE_CHARS},]+$`, "gu");
+
+// "Müller & Schäfer (2020)", "Özdemir et al. (2019, S. 4)", "von Goethe (1810)",
+// "Schäfer (in Druck)". Captures the first surname (without a particle: „von" is
+// also a German preposition), the date and what else is in the parentheses.
 const NARRATIVE_CITATION_RE = new RegExp(
-  `${WORD_START}(${SURNAME})(?:\\s+${AUTHOR_AND}\\s+${PARTICLE_SURNAME})*(?:\\s+et\\s+al\\.?)?\\s+\\((\\d{4}[a-z]?)\\)`,
+  `${WORD_START}(${SURNAME})(?:\\s+${AUTHOR_AND}\\s+${PARTICLE_SURNAME})*(?:\\s+et\\s+al\\.?)?\\s+\\((\\d{4}[a-z]?|${NO_DATE}|${IN_PRESS})((?:,[^()]*)?)\\)`,
   "gu",
 );
 
-function extractInlineCitationKeys(bodyText) {
-  const keys = [];
-  const seen = new Set();
-
-  const parenRe = /\(([^()]{2,300})\)/g;
-  let m;
-  while ((m = parenRe.exec(bodyText)) !== null) {
-    const content = m[1];
-    if (!/\d{4}|n\.\s?d\./.test(content)) continue;
-    if (PERSONAL_COMMUNICATION_RE.test(content)) continue;
-    if (SECONDARY_CITATION_RE.test(content)) continue;
-    const segments = content.split(";");
-    for (const seg of segments) {
-      const parsed = parseCitationSegment(seg.trim());
-      if (!parsed) continue;
-      const key = `${parsed.lastName.toLowerCase()}|${parsed.year.replace(/[a-z]$/, "")}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        keys.push(parsed);
-      }
-    }
-  }
-
-  const narrativeRe = NARRATIVE_CITATION_RE;
-  narrativeRe.lastIndex = 0;
-  while ((m = narrativeRe.exec(bodyText)) !== null) {
-    const lastName = m[1];
-    const year = m[2];
-    const key = `${lastName.toLowerCase()}|${year.replace(/[a-z]$/, "")}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      keys.push({ lastName, year, source: `${lastName} (${year})` });
-    }
-  }
-
-  return keys;
+// The names a citation's author part may be listed under: its first author,
+// and the whole author part for a group author or a title („Bundesministerium
+// für Bildung und Forschung" must not be split at „und"). Quotation marks
+// around a title and "et al." are left out.
+function citationNames(authors) {
+  const unquoted = authors.replace(SURROUNDING_QUOTES_RE, "").trim();
+  const whole = unquoted.replace(/\s*(?:et\.?\s+al\.?|etal|u\.\s?a\.)\s*$/iu, "").trim();
+  const first = whole.split(/\s*&\s*|\s+(?:and|und)\s+/iu)[0].split(",")[0].trim();
+  return [...new Set([first, whole].filter(Boolean))];
 }
 
-function isReferenceCited(key, bodyText, citationKeys) {
+// Every in-text citation of the lines, one per source:
+//   { paragraph, index, length, authorsIndex, authors, names, year, quoted, parenthetical }
+// index/length locate the source in paragraph.text (the whole „Name (Jahr)" of
+// a narrative citation); authorsIndex/authors its author or title part.
+// Personal communications are never citations of a Reference entry; in a
+// secondary citation only the source after „zitiert nach" is.
+function findCitations(paragraphs) {
+  const citations = [];
+  for (const p of paragraphs) {
+    for (const paren of parentheticalCitations(p)) {
+      for (const segment of citationSegments(paren)) {
+        let index = segment.start;
+        let source = p.text.slice(segment.start, segment.end);
+        let authors = segment.authors;
+        if (PERSONAL_COMMUNICATION_RE.test(source)) continue;
+        const secondary = source.match(SECONDARY_CITATION_RE);
+        if (secondary) {
+          const rest = source.slice(secondary.index + secondary[0].length);
+          const skipped = secondary.index + secondary[0].length + (rest.length - rest.trimStart().length);
+          index += skipped;
+          source = source.slice(skipped);
+          const date = source.match(SEGMENT_DATE_RE);
+          authors = (date ? source.slice(0, date.index) : source).trimEnd();
+        }
+        const year = source.slice(authors.length).match(CITATION_YEAR_RE);
+        if (!year || !authors) continue;
+        citations.push({
+          paragraph: p, index, length: source.length, authorsIndex: index, authors,
+          names: citationNames(authors), year: normalizeYear(year[0]),
+          quoted: LEADING_QUOTE_RE.test(authors), parenthetical: true,
+        });
+      }
+    }
+    for (const m of p.text.matchAll(NARRATIVE_CITATION_RE)) {
+      if (SECONDARY_CITATION_RE.test(m[3])) continue;
+      citations.push({
+        paragraph: p, index: m.index, length: m[0].length, authorsIndex: m.index, authors: m[1],
+        names: [m[1]], year: normalizeYear(m[2]), quoted: false, parenthetical: false,
+      });
+    }
+  }
+  return citations.sort((a, b) => a.paragraph.index - b.paragraph.index || a.index - b.index);
+}
+
+// Years compare without their letter: (Müller, 2020a) cites Müller (2020a),
+// which the year-suffix Rule checks separately.
+function yearBase(year) {
+  return year.replace(/^(\d{4})[a-z]$/, "$1");
+}
+
+function citationMatchesKey(citation, key) {
+  return yearBase(citation.year) === yearBase(key.year) && citation.names.some((name) => namesMatch(name, key.lastName));
+}
+
+// Fallback for citations the parser misses: the entry's name and year close
+// together anywhere in the Body text (catches typos like "toGrandNode(2020)").
+function isMentionedInText(key, bodyText) {
   const { lastName, year } = key;
   const escaped = lastName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const yearPat = year === "n.d." ? "n\\.\\s?d\\." : year.replace(/[a-z]$/, "") + "[a-z]?";
+  const yearPat = year === "n.d." ? NO_DATE : year === "in Druck" ? IN_PRESS : `${yearBase(year)}[a-z]?`;
   const strict = new RegExp(`(?<!\\p{L})${escaped}(?:\\s+et\\s+al\\.?)?[^\\n.]{0,40}${yearPat}`, "iu");
   if (strict.test(bodyText)) return true;
-  // Fallback: name and year appear within 100 chars (catches typos like "toGrandNode(2020)")
-  const nameIdx = bodyText.search(new RegExp(escaped, "i"));
-  if (nameIdx !== -1) {
-    const window = bodyText.substring(Math.max(0, nameIdx - 10), nameIdx + lastName.length + 100);
-    if (new RegExp(yearPat).test(window)) return true;
-  }
-  // Fuzzy fallback: check extracted citation keys for a near-match (catches "Hallet" vs "HALLETT")
-  if (citationKeys) {
-    const yearBase = year.replace(/[a-z]$/, "");
-    return citationKeys.some(
-      (ck) => namesMatch(ck.lastName, lastName) && ck.year.replace(/[a-z]$/, "") === yearBase,
-    );
-  }
-  return false;
+  const nameIdx = bodyText.search(new RegExp(escaped, "iu"));
+  if (nameIdx === -1) return false;
+  const window = bodyText.substring(Math.max(0, nameIdx - 10), nameIdx + lastName.length + 100);
+  return new RegExp(yearPat, "u").test(window);
 }
 
 const TITLE_KEY_WORD_COUNT = 4;
@@ -452,22 +487,6 @@ function namesMatch(a, b) {
   if (na === nb) return true;
   // Allow 1-edit difference for names of 5+ chars (catches single-letter typos and all-caps mismatches)
   return na.length >= 5 && nb.length >= 5 && editDistance(na, nb) <= 1;
-}
-
-function isCitationMatched(citKey, referenceKeys) {
-  const yearBase = citKey.year.replace(/[a-z]$/, "");
-  return referenceKeys.some(
-    (refKey) =>
-      namesMatch(citKey.lastName, refKey.lastName) &&
-      refKey.year.replace(/[a-z]$/, "") === yearBase,
-  );
-}
-
-// Finds a reference whose name matches but whose year doesn't — distinguishes a
-// likely typo (citation/reference year mismatch) from a citation with no
-// corresponding reference at all.
-function findYearMismatchedReference(citKey, referenceKeys) {
-  return referenceKeys.find((refKey) => namesMatch(citKey.lastName, refKey.lastName));
 }
 
 function hasDOIOrURL(text) {
@@ -658,11 +677,7 @@ function checkInlineCitations(extracted, referencesHeading) {
   const id = "in-text-citations";
   const expected = "Each source used in the paper should have an in-text citation.";
 
-  const allText = extracted.paragraphs
-    .filter((p) => p.role !== "blank" && (!referencesHeading || p.index < referencesHeading.index))
-    .map((p) => p.text)
-    .join(" ");
-  const citationKeys = extractInlineCitationKeys(allText);
+  const citationKeys = findCitations(getBodyParagraphs(extracted, referencesHeading));
 
   if (citationKeys.length > 0) {
     return {
@@ -696,137 +711,6 @@ function checkInlineCitations(extracted, referencesHeading) {
     applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
     found: "No in-text citations found", applicableParagraphs: 0,
     details: [], howToFix: getHowToFix(id), resources: [INLINE_CITATIONS_APA_RESOURCE, INLINE_CITATIONS_OWL_RESOURCE],
-  };
-}
-
-function checkUncitedReferences(extracted, referencesHeading) {
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
-  const bodyParagraphs = getParagraphsByRole(extracted, "body").filter(
-    (p) => p.index < referencesHeading.index,
-  );
-  const bodyText = bodyParagraphs.map((p) => p.text).join(" ");
-  const referenceKeys = entryParagraphs.map((p) => extractReferenceKey(p.text)).filter(Boolean);
-
-  if (referenceKeys.length === 0) {
-    return {
-      id: "uncited-references",
-      status: "review",
-      passed: false,
-      expected: "Each reference should have at least one matching in-text citation.",
-      expectedText: "Each reference should have at least one matching in-text citation.",
-      foundText: "APA Coach could not parse the reference entries to check for in-text citations.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "Could not parse references",
-      applicableParagraphs: 0,
-      details: [], howToFix: [], resources: [],
-    };
-  }
-
-  const citationKeys = extractInlineCitationKeys(bodyText);
-  const bodyHasCitations = citationKeys.length > 0;
-  const uncited = referenceKeys.filter((key) => !isReferenceCited(key, bodyText, citationKeys));
-  const status = uncited.length === 0 ? "pass" : bodyHasCitations ? "fail" : "review";
-
-  return {
-    id: "uncited-references",
-    status,
-    passed: status === "pass",
-    expected: "Each reference should have at least one matching in-text citation.",
-    expectedText: "Each reference should have at least one matching in-text citation.",
-    foundText:
-      status === "pass"
-        ? `All ${referenceKeys.length} references appear to have a matching in-text citation.`
-        : !bodyHasCitations
-          ? "APA Coach could not find any in-text citations in the body. If your paper uses citations, check that they follow APA format: (Author, Year)."
-          : `${uncited.length} of ${referenceKeys.length} reference${referenceKeys.length === 1 ? "" : "s"} appear to have no matching in-text citation.`,
-    applicable: referenceKeys.length,
-    checked: referenceKeys.length,
-    matched: referenceKeys.length - uncited.length,
-    failed: uncited.length,
-    unknown: 0,
-    found: status === "pass" ? "All references cited" : `${uncited.length} reference(s) appear uncited`,
-    applicableParagraphs: entryParagraphs.length,
-    details: uncited.map((key) => `No citation found for: "${key.preview}"`),
-    howToFix: status === "fail" ? getHowToFix("uncited-references") : [],
-    resources: [],
-    missingItems: status === "fail" ? uncited.map((key) => key.preview) : [],
-    missingItemsLabel: "References that appear uncited:",
-  };
-}
-
-function checkUnmatchedCitations(extracted, referencesHeading) {
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
-  const bodyParagraphs = getParagraphsByRole(extracted, "body").filter(
-    (p) => p.index < referencesHeading.index,
-  );
-  const bodyText = bodyParagraphs.map((p) => p.text).join(" ");
-  const citationKeys = extractInlineCitationKeys(bodyText);
-  const referenceKeys = entryParagraphs.map((p) => extractReferenceKey(p.text)).filter(Boolean);
-
-  if (citationKeys.length === 0) {
-    return {
-      id: "unmatched-citations",
-      status: "review",
-      passed: false,
-      expected: "Each in-text citation should have a matching entry in the References list.",
-      expectedText: "Each in-text citation should have a matching entry in the References list.",
-      foundText: "APA Coach could not find any in-text citations in the body to check.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "No in-text citations found",
-      applicableParagraphs: 0,
-      details: [], howToFix: [], resources: [],
-    };
-  }
-
-  if (referenceKeys.length === 0) {
-    return {
-      id: "unmatched-citations",
-      status: "review",
-      passed: false,
-      expected: "Each in-text citation should have a matching entry in the References list.",
-      expectedText: "Each in-text citation should have a matching entry in the References list.",
-      foundText: "APA Coach could not parse the References list to check against in-text citations.",
-      applicable: citationKeys.length, checked: 0, matched: 0, failed: 0, unknown: citationKeys.length,
-      found: "Could not parse references",
-      applicableParagraphs: 0,
-      details: [], howToFix: [], resources: [],
-    };
-  }
-
-  const unmatched = citationKeys.filter((cit) => !isCitationMatched(cit, referenceKeys));
-  const status = unmatched.length === 0 ? "pass" : "fail";
-
-  const details = unmatched.map((cit) => {
-    const yearMismatch = findYearMismatchedReference(cit, referenceKeys);
-    return yearMismatch
-      ? `Citation "${cit.source}" cites ${cit.year}, but the reference for ${yearMismatch.lastName} lists ${yearMismatch.year} — check for a typo in the year.`
-      : `No reference found for: "${cit.source}"`;
-  });
-
-  return {
-    id: "unmatched-citations",
-    status,
-    passed: status === "pass",
-    expected: "Each in-text citation should have a matching entry in the References list.",
-    expectedText: "Each in-text citation should have a matching entry in the References list.",
-    foundText:
-      status === "pass"
-        ? `All ${citationKeys.length} in-text citations appear to have a matching reference.`
-        : `${unmatched.length} of ${citationKeys.length} in-text citation${citationKeys.length === 1 ? "" : "s"} appear to have no matching reference entry.`,
-    applicable: citationKeys.length,
-    checked: citationKeys.length,
-    matched: citationKeys.length - unmatched.length,
-    failed: unmatched.length,
-    unknown: 0,
-    found: status === "pass" ? "All citations matched" : `${unmatched.length} citation(s) unmatched`,
-    applicableParagraphs: entryParagraphs.length,
-    details,
-    howToFix: status === "fail" ? getHowToFix("unmatched-citations") : [],
-    resources: [],
-    missingItems: status === "fail" ? details : [],
-    missingItemsLabel: "Citations with no matching reference:",
   };
 }
 
@@ -1104,8 +988,8 @@ function checkReferenceAuthors(extracted, referencesHeading) {
 
 
 // The year in parentheses after the authors: "(2019)", "(1983a)",
-// "(2020, 8. Oktober)", "(n. d.)".
-const REFERENCE_YEAR_RE = /\((\d{4}[a-z]?|n\.\s?d\.)(?:,\s*[^)]+)?\)/u;
+// "(2020, 8. Oktober)", "(n. d.)", "(in Druck)".
+const REFERENCE_YEAR_RE = REFERENCE_DATE_PAREN_RE;
 
 function checkReferenceYear(extracted, referencesHeading) {
   const id = "reference-year-format";
@@ -1153,8 +1037,10 @@ function authorSortKey(authorsRaw) {
     .trim();
 }
 
-// Older works first; entries without a date („n. d.“) before dated ones.
+// Older works first; entries without a date („n. d.“) before dated ones,
+// works „in Druck“ after them.
 function yearSortKey(year) {
+  if (year === "in Druck") return "9999";
   return !year || year === "n.d." ? "0000" : year;
 }
 
@@ -1391,47 +1277,54 @@ const NAME_BEFORE_PAREN_RE = new RegExp(`((?:\\p{Lu}\\.\\s?)*\\s*${PARTICLE_SURN
 
 // Personal communications: „(J. A. Müller, persönliche Mitteilung, 3. März
 // 2024)" with initials and a German date, and never in the Reference list (GÖ).
-function checkPersonalCommunications(extracted, referencesHeading) {
-  const id = "personal-communication";
-  const findings = [];
-  const communications = []; // { surname, year } of each one, to find it in the Reference list
-
+// The personal communications in the Body text, parenthetical „(J. A. Müller,
+// persönliche Mitteilung, …)" or narrative „J. A. Müller (persönliche
+// Mitteilung, …)": { paragraph, paren, phrase, withInitials, date, surname, year }.
+function findPersonalCommunications(extracted, referencesHeading) {
+  const communications = [];
   for (const p of getBodyParagraphs(extracted, referencesHeading)) {
     for (const paren of p.text.matchAll(/\(([^()]{2,300})\)/g)) {
       const inner = paren[1];
       const phrase = inner.match(PERSONAL_COMMUNICATION_RE);
       if (!phrase) continue;
-      const parenFinding = (kind) => findingInParagraph(id, kind, p, paren.index, paren[0].length);
-
-      if (/^personal/i.test(phrase[0])) {
-        findings.push(findingInParagraph(id, "english-phrase", p, paren.index + 1 + phrase.index, phrase[0].length));
-      }
-
-      // Parenthetical „(J. A. Müller, persönliche Mitteilung, …)" or narrative
-      // „J. A. Müller (persönliche Mitteilung, …)".
       const namePart = inner.slice(0, phrase.index).trim().replace(/,$/, "").trim();
       const name = namePart || (p.text.slice(0, paren.index).match(NAME_BEFORE_PAREN_RE)?.[1].trim() ?? "");
       const withInitials = name.match(INITIALS_NAME_RE);
-      if (!withInitials) findings.push(parenFinding("initials"));
-
       const date = inner.slice(phrase.index + phrase[0].length).match(GERMAN_DATE_RE);
-      if (!date) findings.push(parenFinding("date"));
-
       const surname = withInitials ? withInitials[1] : name.split(/\s+/).pop();
       const year = date ? date[1] : inner.match(/\d{4}/)?.[0];
-      communications.push({ surname, year });
+      communications.push({ paragraph: p, paren, phrase, withInitials, date, surname, year });
     }
   }
+  return communications;
+}
 
-  // A personal communication in the Reference list: an entry that says so, or
-  // one by the same person in the same year.
+// Whether a Reference entry is a personal communication: it says so, or it is
+// by the person of a personal communication in the text, in the same year.
+function isPersonalCommunicationEntry(text, communications) {
+  if (PERSONAL_COMMUNICATION_RE.test(text)) return true;
+  const key = extractReferenceKey(text);
+  return Boolean(key) && communications.some((c) => c.surname && namesMatch(c.surname, key.lastName) && c.year === key.year);
+}
+
+function checkPersonalCommunications(extracted, referencesHeading) {
+  const id = "personal-communication";
+  const findings = [];
+  const communications = findPersonalCommunications(extracted, referencesHeading);
+
+  for (const { paragraph: p, paren, phrase, withInitials, date } of communications) {
+    const parenFinding = (kind) => findingInParagraph(id, kind, p, paren.index, paren[0].length);
+    if (/^personal/i.test(phrase[0])) {
+      findings.push(findingInParagraph(id, "english-phrase", p, paren.index + 1 + phrase.index, phrase[0].length));
+    }
+    if (!withInitials) findings.push(parenFinding("initials"));
+    if (!date) findings.push(parenFinding("date"));
+  }
+
+  // A personal communication in the Reference list.
   if (referencesHeading && communications.length > 0) {
     for (const p of getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading)) {
-      const key = extractReferenceKey(p.text);
-      const isCommunication =
-        PERSONAL_COMMUNICATION_RE.test(p.text) ||
-        (key && communications.some((c) => c.surname && namesMatch(c.surname, key.lastName) && c.year === key.year));
-      if (!isCommunication) continue;
+      if (!isPersonalCommunicationEntry(p.text, communications)) continue;
       const leading = p.text.match(/^\s*/)[0].length;
       findings.push(findingInParagraph(id, "in-reference-list", p, leading, p.text.trim().length));
     }
@@ -1762,6 +1655,129 @@ function checkSecondaryCitations(extracted, referencesHeading) {
   return citationRuleResult(id, findings, applicable);
 }
 
+// ─── Matching citations to the Reference list (#13) ─────────────────────────
+
+// The Reference entries with their match key: the first author's surname (or
+// a group author, or the title standing in for a missing author) and the date.
+function keyedReferenceEntries(extracted, referencesHeading) {
+  return getReferenceEntryLines(extracted, referencesHeading)
+    .map((entry) => ({ entry, key: extractReferenceKey(entry.text) }))
+    .filter((keyed) => keyed.key);
+}
+
+// A matching Rule that has nothing to compare: status "review".
+function matchingReviewResult(id, foundText) {
+  const { card } = ruleText(id);
+  return {
+    id, status: "review", passed: false,
+    expected: card.expected, expectedText: card.expected,
+    foundText, found: foundText,
+    applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
+    applicableParagraphs: 0, details: [], howToFix: [], resources: [], findings: [],
+  };
+}
+
+// Every Reference entry is cited at least once in the Body text. Personal
+// communications are left to the personal-communication Rule.
+function checkUncitedReferences(extracted, referencesHeading) {
+  const id = "uncited-references";
+  const keyed = keyedReferenceEntries(extracted, referencesHeading);
+  if (keyed.length === 0) return matchingReviewResult(id, ruleText(id).card.foundUnknown);
+
+  const body = getBodyParagraphs(extracted, referencesHeading);
+  const citations = findCitations(body);
+  const bodyText = body.map((p) => p.text).join(" ");
+  const communications = findPersonalCommunications(extracted, referencesHeading);
+  const findings = [];
+  let applicable = 0;
+
+  for (const { entry, key } of keyed) {
+    if (isPersonalCommunicationEntry(entry.text, communications)) continue;
+    applicable += 1;
+    if (citations.some((citation) => citationMatchesKey(citation, key)) || isMentionedInText(key, bodyText)) continue;
+    // Flag the authors and the date: „Krause, E. (2018)".
+    const leading = entry.text.length - entry.text.trimStart().length;
+    const date = entry.text.match(REFERENCE_DATE_PAREN_RE);
+    const end = date ? date.index + date[0].length : leading + key.lastName.length;
+    findings.push(findingInEntry(id, "not-cited", entry, leading, end - leading));
+  }
+
+  return citationRuleResult(id, findings, applicable);
+}
+
+// Every in-text citation has a Reference entry with the same first author (or
+// title) and year. One Finding per citation without one.
+function checkUnmatchedCitations(extracted, referencesHeading) {
+  const id = "unmatched-citations";
+  const { card } = ruleText(id);
+  const citations = findCitations(getBodyParagraphs(extracted, referencesHeading));
+  const keys = keyedReferenceEntries(extracted, referencesHeading).map(({ key }) => key);
+  if (citations.length === 0) return matchingReviewResult(id, card.foundNone);
+  if (keys.length === 0) return matchingReviewResult(id, card.foundUnknown);
+
+  const findings = [];
+  for (const citation of citations) {
+    if (keys.some((key) => citationMatchesKey(citation, key))) continue;
+    const sameAuthor = keys.find((key) => citation.names.some((name) => namesMatch(name, key.lastName)));
+    findings.push(sameAuthor
+      ? findingInParagraph(id, "year-mismatch", citation.paragraph, citation.index, citation.length, { name: sameAuthor.lastName, year: sameAuthor.year })
+      : findingInParagraph(id, "no-reference", citation.paragraph, citation.index, citation.length));
+  }
+
+  return citationRuleResult(id, findings, citations.length);
+}
+
+// Group authors look like titles in the author position; these words give
+// them away („Bundesministerium", "Association", „Institut", …).
+const GROUP_AUTHOR_RE = /ministeri|bundes|institut|associat|organi[sz]a|gesellschaft|verband|office|department|agency|societ|universit|zentrum|cent(?:er|re)\b|kommission|commission|council|behörde|stiftung|foundation|bureau|statisti|akademie|academy/iu;
+
+// Whether a Reference entry is a work with no author that is part of a larger
+// work: a journal article, a book chapter or a web page, with its title in
+// the author position. Only then does the title in a citation take quotation
+// marks; a book or report title would be in italics, which plain text cannot
+// show (ADR 0005), so those are never checked.
+function isUntitledPartOfLargerWork(text) {
+  const date = text.match(REFERENCE_DATE_PAREN_RE);
+  if (!date) return false;
+  const before = text.slice(0, date.index).trim().replace(/\.$/, "");
+  if (/,\s*\p{Lu}\./u.test(before) || /\((?:Hrsg|Eds?)\.\)/u.test(before)) return false; // personal authors
+  if (before.split(/\s+/).length < 2 || GROUP_AUTHOR_RE.test(before)) return false; // group author
+  const after = text.slice(date.index + date[0].length).replace(/^[.\s]+/, "");
+  if (/^In\s/u.test(after)) return true; // chapter: „In A. Weber (Hrsg.), …"
+  const url = after.match(/https?:\/\/\S+|\bdoi:\s*\S+/iu);
+  const textPart = (url ? after.slice(0, url.index) : after).trim().replace(/\.$/, "");
+  const firstSentence = textPart.split(/\.\s/u)[0];
+  // Journal right after the date, no title in between: „Psychologie Heute, 48(3), 12–15."
+  if (/\d+\s*\(\s*[\d–-]+\s*\)|,\s*\d+\s*,\s*[\de]/u.test(firstSentence)) return true;
+  // Web page: only the site name before the URL.
+  return Boolean(url) && !/doi/iu.test(url[0]) && !/\.\s/u.test(textPart);
+}
+
+// The title of a work with no author stands in quotation marks in a
+// parenthetical citation when the work is part of a larger one (APA 7, 8.14):
+// („Schlafmangel bei Studierenden“, 2021). German „…“ or English "…" both pass.
+function checkCitationTitleFormat(extracted, referencesHeading) {
+  const id = "citation-title-format";
+  const keyed = keyedReferenceEntries(extracted, referencesHeading)
+    .filter(({ entry }) => isUntitledPartOfLargerWork(entry.text));
+  if (keyed.length === 0) return null;
+
+  const findings = [];
+  let applicable = 0;
+  for (const citation of findCitations(getBodyParagraphs(extracted, referencesHeading))) {
+    if (!citation.parenthetical) continue;
+    const match = keyed.find(({ key }) => citationMatchesKey(citation, key));
+    if (!match) continue;
+    applicable += 1;
+    if (citation.quoted) continue;
+    const language = detectEntryLanguage(match.entry.text);
+    findings.push(findingInParagraph(id, "missing-quotes", citation.paragraph, citation.authorsIndex, citation.authors.length, { language }));
+  }
+
+  if (applicable === 0) return null;
+  return citationRuleResult(id, findings, applicable);
+}
+
 // ─── Reference entry language and APA 6 leftovers (German, ADR 0004) ────────
 
 // The Reference entries as line groups, with their text joined by "\n" so an
@@ -1967,11 +1983,7 @@ function checkApaFormatting(extracted, { listMode } = {}) {
   const listModeApplies = !hasReferenceListHeading && (listMode === "body" || listMode === "referenceList");
   const referencesHeading = findReferencesHeadingNearEnd(extracted.paragraphs, listModeApplies ? listMode : undefined);
 
-  const bodyText = extracted.paragraphs
-    .filter((p) => p.role !== "blank" && (!referencesHeading || p.index < referencesHeading.index))
-    .map((p) => p.text)
-    .join(" ");
-  const hasCitations = extractInlineCitationKeys(bodyText).length > 0;
+  const hasCitations = findCitations(getBodyParagraphs(extracted, referencesHeading)).length > 0;
 
   const checks = [
     listModeApplies ? null : checkReferencesPage(extracted, referencesHeading),
@@ -1992,6 +2004,7 @@ function checkApaFormatting(extracted, { listMode } = {}) {
       ...(hasCitations ? [
         checkUncitedReferences(extracted, referencesHeading),
         checkUnmatchedCitations(extracted, referencesHeading),
+        checkCitationTitleFormat(extracted, referencesHeading),
       ] : []),
       checkReferenceDOIs(extracted, referencesHeading),
       checkReferenceDOIFormat(extracted, referencesHeading),
@@ -2025,6 +2038,7 @@ module.exports = {
   checkInlineCitations,
   checkUncitedReferences,
   checkUnmatchedCitations,
+  checkCitationTitleFormat,
   checkReferenceDOIs,
   checkReferenceShortLinks,
   checkUnapprovedSources,

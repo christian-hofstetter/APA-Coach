@@ -480,15 +480,58 @@ const rules = {
       },
     },
   },
+  "citation-title-format": {
+    name: "Titel in Zitationen",
+    category: "citations",
+    howToFix: [
+        "Hat ein Werk keine Autorin und keinen Autor, steht in der Zitation der Titel (gekürzt auf die ersten Wörter) statt des Namens.",
+        "Ist das Werk Teil eines größeren Werks (Zeitschriftenartikel, Buchkapitel, Webseite), setzt du den Titel in Anführungszeichen: („Schlafmangel bei Studierenden“, 2021).",
+        "Hinweis: Buch- und Berichtstitel stehen kursiv. Kursivschrift kann APA Coach im eingefügten Text nicht sehen, deshalb prüft es nur die Anführungszeichen.",
+    ],
+    card: {
+      expected: "Titel von Artikeln, Kapiteln und Webseiten ohne Autor*in stehen in Zitationen in Anführungszeichen: („Titel“, 2021).",
+      foundPass: "Titel in Zitationen stehen in Anführungszeichen.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Titel in einer Zitation steht nicht in Anführungszeichen."
+          : `${count} Titel in Zitationen stehen nicht in Anführungszeichen.`,
+    },
+    findings: {
+      "missing-quotes": {
+        message: "Dieses Werk hat keine Autorin und keinen Autor und ist Teil eines größeren Werks. Sein Titel steht in der Zitation deshalb in Anführungszeichen.",
+        howToFix: "Setze den Titel in Anführungszeichen.",
+        example: (text, data) => (data?.language === "en" ? `“${text}”` : `„${text}“`),
+      },
+    },
+  },
   "uncited-references": {
     name: "Nicht zitierte Literaturangaben",
     category: "citations",
     howToFix: [
-        "For each reference listed, find where you used that source and add an in-text citation.",
-        "Parenthetical format: place (Author, Year) at the end of the sentence before the period.",
-        "Narrative format: use Author (Year) at the start of the sentence.",
-        "Note: abbreviated organization names (e.g., APA) may not be detected automatically — check those manually.",
+        "Suche zu jeder markierten Literaturangabe die Stelle, an der du die Quelle verwendest, und setze dort eine Zitation.",
+        "In Klammern: (Müller & Özdemir, 2020) vor dem Satzpunkt. Im Satz: Müller und Özdemir (2020).",
+        "Hast du die Quelle gar nicht verwendet, lösche die Literaturangabe.",
+        "Hinweis: Persönliche Mitteilungen gehören nie ins Literaturverzeichnis. Abgekürzte Gruppenautor*innen (z. B. APA) erkennt APA Coach nicht immer – prüfe sie selbst.",
     ],
+    card: {
+      expected: "Jede Literaturangabe wird im Text mindestens einmal zitiert.",
+      foundPass: "Alle Literaturangaben werden im Text zitiert.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Literaturangabe wird im Text nicht zitiert."
+          : `${count} Literaturangaben werden im Text nicht zitiert.`,
+      foundUnknown: "APA Coach konnte die Literaturangaben nicht lesen, um sie mit den Zitationen zu vergleichen.",
+    },
+    findings: {
+      "not-cited": {
+        message: "Diese Quelle steht im Literaturverzeichnis, wird im Text aber nirgends zitiert.",
+        howToFix: "Zitiere die Quelle im Text oder lösche die Literaturangabe.",
+        example: (text) => {
+          const [, name, year] = text.match(/^([^,(]+?)[,.]?\s.*\(([^,)]+)/u) ?? [];
+          return name ? `(${name.trim()}, ${year}) – im Text` : "(Nachname, Jahr) – im Text";
+        },
+      },
+    },
     example: {
       label: "Zu jeder Literaturangabe gehört eine Zitation im Text:",
       wrong: { tag: "✗ Zitation fehlt", lines: [
@@ -507,12 +550,33 @@ const rules = {
     name: "Zitationen ohne Literaturangabe",
     category: "citations",
     howToFix: [
-        "For each citation listed, add a matching entry to your References page.",
-        "Each APA reference starts with the author's last name and the publication year.",
-        "Use a citation generator or your library database to format the full reference entry.",
-        "Note: if your citation uses 'et al.' (e.g., Smith et al., 2022), make sure the reference entry starts with the same first author's last name.",
-        "Note: abbreviated organization names (e.g., APA) may not be detected automatically — check those manually.",
+        "Ergänze zu jeder markierten Zitation eine Literaturangabe im Literaturverzeichnis.",
+        "Die Literaturangabe beginnt mit dem Nachnamen der ersten Autorin oder des ersten Autors und dem Jahr der Zitation: (Müller & Özdemir, 2020) gehört zu „Müller, A., & Özdemir, B. (2020).“",
+        "Stimmt nur das Jahr nicht überein, korrigiere es in der Zitation oder in der Literaturangabe.",
+        "Hinweis: Persönliche Mitteilungen brauchen keine Literaturangabe. Bei „zitiert nach“ gehört nur die Quelle ins Literaturverzeichnis, die du gelesen hast.",
     ],
+    card: {
+      expected: "Zu jeder Zitation im Text gibt es eine Literaturangabe mit demselben Namen und Jahr.",
+      foundPass: "Alle Zitationen haben eine passende Literaturangabe.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Zitation hat keine passende Literaturangabe."
+          : `${count} Zitationen haben keine passende Literaturangabe.`,
+      foundNone: "APA Coach hat im Text keine Zitationen gefunden, die es vergleichen könnte.",
+      foundUnknown: "APA Coach konnte die Literaturangaben nicht lesen, um sie mit den Zitationen zu vergleichen.",
+    },
+    findings: {
+      "no-reference": {
+        message: "Zu dieser Zitation gibt es im Literaturverzeichnis keine Literaturangabe.",
+        howToFix: "Ergänze die Literaturangabe oder korrigiere Name und Jahr in der Zitation.",
+        example: "Müller, A., & Özdemir, B. (2020). Titel. Verlag. – im Literaturverzeichnis",
+      },
+      "year-mismatch": {
+        message: (text, data) => `Im Literaturverzeichnis steht ${data.name} mit dem Jahr ${data.year}, nicht mit dem Jahr dieser Zitation.`,
+        howToFix: "Prüfe das Jahr und gleiche Zitation und Literaturangabe an.",
+        example: (text, data) => `(${data.name}, ${data.year})`,
+      },
+    },
     example: {
       label: "Zu jeder Zitation im Text gehört eine Literaturangabe:",
       wrong: { tag: "✗ Literaturangabe fehlt", lines: [

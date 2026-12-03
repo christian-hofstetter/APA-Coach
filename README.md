@@ -46,8 +46,9 @@ The report can be printed or saved as a PDF directly from the browser using the 
 | Citation alphabetical order | Multiple sources in one parenthetical are in alphabetical order, umlauts sorted as their base letter |
 | Citation year suffix | When two works by the same author share a year, both citation and reference entry carry the same letter suffix (2020a, 2020b) |
 | Reference completeness | Flags broken reference entries split across paragraphs and bare-URL entries |
-| Uncited references | Every reference entry has a matching in-text citation |
-| Unmatched citations | Every in-text citation has a matching reference entry |
+| Uncited references | Every reference entry has a matching in-text citation, including „(in Druck)" and „(n. d.)" entries; personal communications are left out |
+| Unmatched citations | Every in-text citation has a matching reference entry (first author or group author/title, and year); flags a year that differs from the entry's; never personal communications, and in „zitiert nach" only the source that was read |
+| Citation title format | A work with no author that is part of a larger work (article, chapter, web page) has its title in quotation marks in the citation: („Titel", 2021); book titles would need italics, which plain text can't show, so they are not checked |
 | Reference DOI/URL | Each reference includes a visible DOI or URL |
 | Reference DOI format | DOIs use the full https://doi.org/ URL format; flags „doi:", „DOI:", dx.doi.org, http://doi.org and bare DOIs (10.xxxx/...), each with the corrected link |
 | Reference forbidden phrases | Flags „Abgerufen von", "Retrieved from", "Available at" and "accessed" before or after URLs; „Abgerufen am …, von" stays allowed |
