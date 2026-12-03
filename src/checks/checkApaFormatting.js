@@ -11,6 +11,7 @@ const {
   normalizeNoDate,
   stripDiacritics,
 } = require("./nameTokens");
+const { detectEntryLanguage } = require("./entryLanguage");
 
 const BARE_URL_ISSUE = "One or more entries appear to be bare URLs with no author, title, or year. APA references must include the author, publication year, title, and source — a URL alone is not a complete reference.";
 const APA_DOIS_URLS_RESOURCE = {
@@ -2395,6 +2396,98 @@ function checkSecondaryCitations(extracted, referencesHeading) {
   };
 }
 
+// ─── Reference entry language and APA 6 leftovers (German, ADR 0004) ────────
+
+// The Reference entries as line groups, with their text joined by "\n" so an
+// offset into the joined text maps back onto one line of the Pasted text.
+function getReferenceEntryLines(extracted, referencesHeading) {
+  const groups = groupReferenceEntries(getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading));
+  return groups.map((lines) => ({ lines, text: lines.map((p) => p.text).join("\n") }));
+}
+
+// A Finding at `index`/`length` in an entry's joined text. A span that runs
+// over a line break is cut at the end of its first line.
+function findingInEntry(id, kind, entry, index, length) {
+  let offset = 0;
+  for (const line of entry.lines) {
+    if (index <= offset + line.text.length) {
+      const inLine = index - offset;
+      return findingInParagraph(id, kind, line, inLine, Math.min(length, line.text.length - inLine));
+    }
+    offset += line.text.length + 1;
+  }
+  throw new Error(`Offset ${index} is outside the Reference entry`);
+}
+
+// Result of a Reference entry Rule that reads its card text from de.js.
+function finishEntryRule(id, entries, flaggedEntries, findings) {
+  const card = ruleText(id).card;
+  const firstLines = entries.map((entry) => entry.lines[0]);
+  const failures = flaggedEntries.map((entry) => entry.lines[0]);
+  const details = flaggedEntries.map((entry) => `„${entry.text.length > 80 ? entry.text.slice(0, 80) + "…" : entry.text}“`);
+  const foundText = failures.length > 0 ? card.foundFail(failures.length) : card.foundPass;
+  return {
+    ...finishCheck(id, card.expected, foundText, firstLines, failures, [], details, getHowToFix(id), []),
+    findings,
+  };
+}
+
+// Abbreviations of the German and the English convention. The flagged span is
+// the abbreviation as it would be replaced: „Hrsg.", „2. Aufl.", „S. 3–25".
+const ABBREVIATION_PATTERNS = [
+  { convention: "de", re: /(?<=\()Hrsg\.(?=\))/gu },
+  { convention: "de", re: /\d+\.\s*Aufl\./gu },
+  { convention: "de", re: /(?<!\p{L})S\.\s*\d+(?:\s*[–-]\s*\d+)?/gu },
+  { convention: "en", re: /(?<=\()Eds?\.(?=\))/gu },
+  { convention: "en", re: /\d+(?:st|nd|rd|th)\s+ed\./gu },
+  { convention: "en", re: /(?<!\p{L})pp?\.\s*\d+(?:\s*[–-]\s*\d+)?/gu },
+];
+
+function findAbbreviations(entry) {
+  const found = [];
+  for (const { convention, re } of ABBREVIATION_PATTERNS) {
+    for (const match of entry.text.matchAll(re)) {
+      found.push({ convention, index: match.index, length: match[0].length });
+    }
+  }
+  return found.sort((a, b) => a.index - b.index);
+}
+
+// Each Reference entry may use the abbreviations of its own language, or the
+// whole list may use the German ones (Graz). A Finding marks
+//   - "mixed": English entries that split between the two conventions; the
+//     less used convention is flagged (on a tie, the German abbreviations,
+//     since language-matched is the default);
+//   - "english-in-german-entry": English abbreviations in a German entry,
+//     which neither convention allows.
+// Entries whose language cannot be told are left alone.
+function checkReferenceAbbreviationConvention(extracted, referencesHeading) {
+  const id = "reference-abbreviation-convention";
+  const entries = getReferenceEntryLines(extracted, referencesHeading).map((entry) => ({
+    ...entry,
+    language: detectEntryLanguage(entry.text),
+    abbreviations: findAbbreviations(entry),
+  }));
+
+  const englishUses = entries
+    .filter((entry) => entry.language === "en")
+    .flatMap((entry) => entry.abbreviations.map((abbreviation) => ({ entry, ...abbreviation })));
+  const germanCount = englishUses.filter((use) => use.convention === "de").length;
+  const englishCount = englishUses.length - germanCount;
+  const flaggedConvention = germanCount === 0 || englishCount === 0 ? null : germanCount <= englishCount ? "de" : "en";
+
+  const flagged = [
+    ...englishUses.filter((use) => use.convention === flaggedConvention).map((use) => ({ ...use, kind: "mixed" })),
+    ...entries
+      .filter((entry) => entry.language === "de")
+      .flatMap((entry) => entry.abbreviations.filter((a) => a.convention === "en").map((a) => ({ entry, ...a, kind: "english-in-german-entry" }))),
+  ];
+
+  const findings = flagged.map((use) => findingInEntry(id, use.kind, use.entry, use.index, use.length));
+  const flaggedEntries = entries.filter((entry) => flagged.some((use) => use.entry === entry));
+  return finishEntryRule(id, entries, flaggedEntries, findings);
+}
+
 // ─── Heading checks (numbered section headings) ──────────────────────────────
 
 // Minor words that may stay lowercase in Title Case (except as the first word).
@@ -2446,6 +2539,7 @@ function checkApaFormatting(extracted, { listMode } = {}) {
       checkReferenceTitleCapitalization(extracted, referencesHeading),
       checkReferenceItalics(extracted, referencesHeading),
       checkReferencePunctuation(extracted, referencesHeading),
+      checkReferenceAbbreviationConvention(extracted, referencesHeading),
     ] : []),
     checkUnconvertedMarkup(extracted),
   ].filter(Boolean); // some checks (e.g. Citation alphabetical order) return null when not applicable
@@ -2488,4 +2582,5 @@ module.exports = {
   checkCitationPageFormat,
   checkCitationMultipleSources,
   checkCitationYearSuffixes,
+  checkReferenceAbbreviationConvention,
 };

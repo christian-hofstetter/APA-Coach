@@ -120,6 +120,25 @@ const ui = {
   },
 };
 
+// The same abbreviation in the other convention, for Finding examples:
+// „Hrsg.“ ↔ „Eds.“, „2. Aufl.“ ↔ „2nd ed.“, „S. 3–25“ ↔ „pp. 3–25“.
+function englishOrdinal(number) {
+  const n = Number(number);
+  if (n % 100 >= 11 && n % 100 <= 13) return `${n}th`;
+  return `${n}${{ 1: "st", 2: "nd", 3: "rd" }[n % 10] ?? "th"}`;
+}
+
+function swapAbbreviation(text) {
+  let match;
+  if (/^Hrsg\.$/u.test(text)) return "Eds.";
+  if (/^Eds?\.$/u.test(text)) return "Hrsg.";
+  if ((match = /^(\d+)\.\s*Aufl\.$/u.exec(text))) return `${englishOrdinal(match[1])} ed.`;
+  if ((match = /^(\d+)(?:st|nd|rd|th)\s+ed\.$/u.exec(text))) return `${match[1]}. Aufl.`;
+  if ((match = /^S\.\s*(.+)$/u.exec(text))) return `${/[–-]/u.test(match[1]) ? "pp." : "p."} ${match[1]}`;
+  if ((match = /^pp?\.\s*(.+)$/u.exec(text))) return `S. ${match[1]}`;
+  return text;
+}
+
 const categories = {
   citations: "Zitationen im Text",
   references: "Literaturverzeichnis",
@@ -430,6 +449,46 @@ const rules = {
         "Replace it with a peer-reviewed article, textbook, or credible institutional source.",
         "Search your library database (ProQuest, EBSCOhost) for a credible alternative on the same topic.",
     ],
+  },
+  "reference-abbreviation-convention": {
+    name: "Abkürzungen („Hrsg.“ oder „Eds.“)",
+    category: "references",
+    howToFix: [
+      "Deutsche Literaturangaben verwenden deutsche Abkürzungen: „(Hrsg.)“, „(2. Aufl.)“, „(S. 3–25)“.",
+      "Englische Literaturangaben dürfen englische Abkürzungen verwenden: „(Ed.)“ bzw. „(Eds.)“, „(2nd ed.)“, „(pp. 77–92)“ – oder ebenfalls die deutschen.",
+      "Entscheide dich für eine der beiden Konventionen und halte sie im ganzen Literaturverzeichnis durch.",
+    ],
+    example: {
+      label: "Jede Literaturangabe in ihrer Sprache – einheitlich im ganzen Verzeichnis:",
+      wrong: { tag: "✗ Gemischt", lines: [
+        { kind: "ref", text: "Baddeley, A. D. (2000). Short-term and working memory. In E. Tulving & F. I. M. Craik (==Hrsg.==), *The Oxford handbook of memory* (S. 77–92). Oxford University Press." },
+        { kind: "ref", text: "Field, A. (2013). *Discovering statistics using IBM SPSS statistics* (==4th ed.==). Sage." },
+      ] },
+      right: { tag: "✓ Passend zur Sprache", lines: [
+        { kind: "ref", text: "Baddeley, A. D. (2000). Short-term and working memory. In E. Tulving & F. I. M. Craik (Eds.), *The Oxford handbook of memory* (pp. 77–92). Oxford University Press." },
+        { kind: "ref", text: "Field, A. (2013). *Discovering statistics using IBM SPSS statistics* (4th ed.). Sage." },
+      ] },
+    },
+    card: {
+      expected: "Deutsche Literaturangaben verwenden „Hrsg.“, „Aufl.“ und „S.“. Englische dürfen „Eds.“, „ed.“ und „pp.“ verwenden – aber einheitlich im ganzen Literaturverzeichnis.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Literaturangabe weicht von der Abkürzungskonvention des Literaturverzeichnisses ab."
+          : `${count} Literaturangaben weichen von der Abkürzungskonvention des Literaturverzeichnisses ab.`,
+      foundPass: "Die Abkürzungen passen zur Sprache der Literaturangaben und sind einheitlich.",
+    },
+    findings: {
+      mixed: {
+        message: "Dein Literaturverzeichnis mischt bei englischen Literaturangaben deutsche und englische Abkürzungen. Diese Abkürzung folgt der selteneren Konvention.",
+        howToFix: "Verwende in allen englischen Literaturangaben dieselbe Konvention: entweder überall „Eds.“, „ed.“ und „pp.“ oder überall „Hrsg.“, „Aufl.“ und „S.“. Bei nur einer Herausgeberin oder einem Herausgeber heißt es „Ed.“.",
+        example: (text) => swapAbbreviation(text),
+      },
+      "english-in-german-entry": {
+        message: "Diese Literaturangabe ist deutsch, verwendet aber eine englische Abkürzung.",
+        howToFix: "Deutsche Literaturangaben verwenden immer die deutschen Abkürzungen „Hrsg.“, „Aufl.“ und „S.“.",
+        example: (text) => swapAbbreviation(text),
+      },
+    },
   },
   "reference-link-verification": {
     name: "Erreichbarkeit von DOIs und URLs",

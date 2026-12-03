@@ -36,6 +36,7 @@ test("Pasted text with a reference list heading runs every citation and referenc
     "citation-year-suffix",
     "in-text-citations",
     "personal-communication",
+    "reference-abbreviation-convention",
     "reference-authors",
     "reference-completeness",
     "reference-doi-format",
