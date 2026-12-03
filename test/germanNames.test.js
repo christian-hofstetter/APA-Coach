@@ -1,0 +1,49 @@
+// German names and tokens: umlauts, name particles and German citation tokens
+// must be parsed like any other name (ticket #7). Rule verdicts stay the
+// upstream ones; these tests only pin that such inputs are no longer missed or
+// mis-flagged.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { check } = require("../src/check");
+
+function ruleResult(text, name) {
+  const result = check(text).rules.find((rule) => rule.rule === name);
+  assert.ok(result, `Rule ${name} missing from the CheckResult`);
+  return result;
+}
+
+function pasted(body, references) {
+  return ["Titel", body, "References", ...references].join("\n");
+}
+
+const UNRELATED_REFERENCE = "Smith, A. (2001). Unrelated work. Journal of Things, 1(2), 3-4. https://doi.org/10.1000/abc";
+
+const GERMAN_REFERENCES = [
+  "Müller, J., & Schäfer, Ü. (2020). Titel der Studie. Zeitschrift für Psychologie, 12(3), 45-67. https://doi.org/10.1000/xyz123",
+  "Özdemir, A. (2019). Ein Buch. Hogrefe. https://doi.org/10.1000/abc456",
+  "von Goethe, J. W. (1810). Zur Farbenlehre. Cotta. https://doi.org/10.1000/def789",
+];
+
+const NARRATIVE_CITATIONS = [
+  ["Wie Müller & Schäfer (2020) zeigen.", "Müller (2020)"],
+  ["Özdemir (2019) zeigt das.", "Özdemir (2019)"],
+  ["Laut von Goethe (1810) ist das so.", "Goethe (1810)"],
+];
+
+test("narrative citations of umlaut and particle names are recognised as citations", () => {
+  for (const [body, name] of NARRATIVE_CITATIONS) {
+    const unmatched = ruleResult(pasted(body, [UNRELATED_REFERENCE]), "Unmatched citations");
+    assert.equal(unmatched.status, "fail", body);
+    assert.ok(
+      unmatched.details.some((detail) => detail.includes(`"${name}"`)),
+      `${body}: ${JSON.stringify(unmatched.details)}`,
+    );
+  }
+});
+
+test("narrative citations of umlaut and particle names match their Reference entries", () => {
+  const body = NARRATIVE_CITATIONS.map(([sentence]) => sentence).join(" ");
+  const text = pasted(body, GERMAN_REFERENCES);
+  assert.deepEqual(ruleResult(text, "Unmatched citations").details, []);
+  assert.deepEqual(ruleResult(text, "Uncited references").details, []);
+});

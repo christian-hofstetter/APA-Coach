@@ -1,3 +1,11 @@
+const {
+  PARTICLE,
+  WORD_START,
+  SURNAME,
+  PARTICLE_SURNAME,
+  AUTHOR_AND,
+} = require("./nameTokens");
+
 const BARE_URL_ISSUE = "One or more entries appear to be bare URLs with no author, title, or year. APA references must include the author, publication year, title, and source — a URL alone is not a complete reference.";
 const APA_DOIS_URLS_RESOURCE = {
   label: "APA Style DOIs and URLs",
@@ -596,6 +604,14 @@ function parseCitationSegment(segTrimmed) {
   return { lastName, year, source: segTrimmed };
 }
 
+// "Müller & Schäfer (2020)", "Özdemir et al. (2019)", "von Goethe (1810)". Captures
+// the first surname (without a particle: „von" is also a German preposition) and
+// the year.
+const NARRATIVE_CITATION_RE = new RegExp(
+  `${WORD_START}(${SURNAME})(?:\\s+${AUTHOR_AND}\\s+${PARTICLE_SURNAME})*(?:\\s+et\\s+al\\.?)?\\s+\\((\\d{4}[a-z]?)\\)`,
+  "gu",
+);
+
 function extractInlineCitationKeys(bodyText) {
   const keys = [];
   const seen = new Set();
@@ -619,7 +635,8 @@ function extractInlineCitationKeys(bodyText) {
     }
   }
 
-  const narrativeRe = /\b([A-ZÀ-Ÿ][A-Za-zÀ-ÿ''-]+)(?:\s+(?:and|&)\s+[A-ZÀ-Ÿ][A-Za-zÀ-ÿ''-]+)*(?:\s+et\s+al\.?)?\s+\((\d{4}[a-z]?)\)/g;
+  const narrativeRe = NARRATIVE_CITATION_RE;
+  narrativeRe.lastIndex = 0;
   while ((m = narrativeRe.exec(bodyText)) !== null) {
     const lastName = m[1];
     const year = m[2];
@@ -693,8 +710,13 @@ function editDistance(a, b) {
   return dp[m][n];
 }
 
+// A leading particle doesn't decide a match: "Goethe (1810)" in the text cites
+// "von Goethe, J. W. (1810)".
+const LEADING_PARTICLE_RE = new RegExp(`^${PARTICLE}\\s+(?=\\p{L})`, "u");
+
 function namesMatch(a, b) {
-  const na = normalizeName(a), nb = normalizeName(b);
+  const na = normalizeName(a).replace(LEADING_PARTICLE_RE, "");
+  const nb = normalizeName(b).replace(LEADING_PARTICLE_RE, "");
   if (na === nb) return true;
   // Allow 1-edit difference for names of 5+ chars (catches single-letter typos and all-caps mismatches)
   return na.length >= 5 && nb.length >= 5 && editDistance(na, nb) <= 1;
