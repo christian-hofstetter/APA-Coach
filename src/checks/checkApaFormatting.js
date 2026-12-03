@@ -1877,15 +1877,57 @@ function checkReferenceForbiddenPhrases(extracted, referencesHeading) {
 
 // ─── Phase 2.5: Citation facet checks ───────────────────────────────────────
 
-// Checks body text (before references) for personal communication citations and
-// returns their raw strings so checkUnmatchedCitations can exempt them.
-function extractPersonalCommunicationStrings(extracted, referencesHeading) {
-  const bodyText = getBodyText(extracted, referencesHeading);
-  const results = [];
-  const re = /\(([^)]*\bpersonal\s+communication\b[^)]*)\)/gi;
-  let m;
-  while ((m = re.exec(bodyText)) !== null) results.push(m[1]);
-  return results;
+// The in-text citation Rules read the Body text line by line, so every Finding
+// they report maps onto the Pasted text.
+
+// „persönliche Mitteilung" and its English form.
+const PERSONAL_COMMUNICATION_RE = new RegExp(`${WORD_START}(?:persönliche\\s+Mitteilung|personal\\s+communication)`, "iu");
+// „zitiert nach", „zit. nach" and the English "as cited in".
+const SECONDARY_CITATION_RE = new RegExp(`${WORD_START}(?:zitiert\\s+nach|zit\\.\\s*nach|as\\s+cited\\s+in)`, "iu");
+// What makes a parenthesis a citation: a year, „n. d." or „in Druck" (any form).
+const CITATION_DATE_RE = new RegExp(`\\d{4}|${NO_DATE}|${WORD_START}i[nm]\\s+(?:Druck|press)`, "iu");
+
+// The Body text lines: every non-blank paragraph before the Reference list.
+function getBodyParagraphs(extracted, referencesHeading) {
+  return extracted.paragraphs.filter(
+    (p) => p.role !== "blank" && (!referencesHeading || p.index < referencesHeading.index),
+  );
+}
+
+// The parentheses in one line that hold a citation. `index` is the position of
+// the opening parenthesis in paragraph.text; `inner` is the text inside.
+function parentheticalCitations(paragraph) {
+  return [...paragraph.text.matchAll(/\(([^()]{2,300})\)/g)]
+    .filter((m) => CITATION_DATE_RE.test(m[1]))
+    .map((m) => ({ index: m.index, raw: m[0], inner: m[1] }));
+}
+
+// The Rule result of an in-text citation Rule: German card text from the string
+// table (rules[id].card) and one Finding per mistake. `applicable` counts the
+// citations the Rule looked at.
+function citationRuleResult(id, findings, applicable, failStatus = "fail") {
+  const { card } = ruleText(id);
+  const status = findings.length > 0 ? failStatus : "pass";
+  const foundText = findings.length > 0 ? card.foundFail(findings.length) : card.foundPass;
+  return {
+    id,
+    status,
+    passed: status === "pass",
+    expected: card.expected,
+    expectedText: card.expected,
+    foundText,
+    applicable,
+    checked: applicable,
+    matched: Math.max(0, applicable - findings.length),
+    failed: status === "fail" ? findings.length : 0,
+    unknown: status === "review" ? findings.length : 0,
+    found: foundText,
+    applicableParagraphs: 0,
+    details: findings.map((finding) => `„${finding.text}“: ${finding.message}`),
+    howToFix: status === "fail" ? getHowToFix(id) : [],
+    resources: [],
+    findings,
+  };
 }
 
 function checkPersonalCommunications(extracted, referencesHeading) {
@@ -1946,57 +1988,43 @@ function checkPersonalCommunications(extracted, referencesHeading) {
   };
 }
 
+// „und" (or English "and") between two author names inside parentheses.
+const AND_BETWEEN_AUTHORS_RE = new RegExp(`${SURNAME}\\s+(?:und|and)\\s+${PARTICLE_SURNAME}`, "u");
+// „&" between author names in running text, right before the year in parentheses:
+// "Schreiner & Tischler (2006)". The match is the names, without the year.
+const AMPERSAND_IN_RUNNING_TEXT_RE = new RegExp(
+  `${WORD_START}${SURNAME}(?:,\\s+${PARTICLE_SURNAME})*,?\\s+&\\s+${PARTICLE_SURNAME}(?=\\s+\\((?:\\d{4}|${NO_DATE}|in\\s+Druck))`,
+  "gu",
+);
+
+// „&" inside parentheses, „und" in running text (HD, GZ; APA 7).
 function checkCitationAmpersandUsage(extracted, referencesHeading) {
   const id = "citation-ampersand";
-  const expected = 'Use "&" inside parenthetical citations; spell out "and" in narrative citations.';
-  const bodyText = getBodyText(extracted, referencesHeading);
-  const issues = [];
+  const findings = [];
+  let applicable = 0;
 
-  // Wrong: "and" inside a parenthetical citation — (Smith and Jones, YYYY)
-  const parenAndRe = /\(([^()]{2,200})\)/g;
-  let m;
-  while ((m = parenAndRe.exec(bodyText)) !== null) {
-    const inner = m[1];
-    if (!/\b\d{4}[a-z]?\b|n\.\s?d\./.test(inner)) continue;
-    if (/\bpersonal\s+communication\b/i.test(inner)) continue;
-    if (/\band\s+\p{L}/iu.test(inner)) {
-      const preview = m[0].length > 60 ? m[0].slice(0, 60) + "…)" : m[0];
-      issues.push({ type: "and-in-parens", preview });
+  for (const p of getBodyParagraphs(extracted, referencesHeading)) {
+    for (const citation of parentheticalCitations(p)) {
+      if (PERSONAL_COMMUNICATION_RE.test(citation.inner)) continue;
+      applicable += 1;
+      if (AND_BETWEEN_AUTHORS_RE.test(citation.inner)) {
+        findings.push(findingInParagraph(id, "und-in-parentheses", p, citation.index, citation.raw.length));
+      }
+    }
+    for (const match of p.text.matchAll(AMPERSAND_IN_RUNNING_TEXT_RE)) {
+      if (isInsideParentheses(p.text, match.index)) continue;
+      applicable += 1;
+      findings.push(findingInParagraph(id, "ampersand-in-running-text", p, match.index, match[0].length));
     }
   }
 
-  // Wrong: "&" in narrative before (Year) — Author & Author (YYYY)
-  const narrativeAmpRe = new RegExp(`(${SURNAME})\\s+&\\s+(${PARTICLE_SURNAME})\\s+\\((?:\\d{4}[a-z]?|${NO_DATE})`, "gu");
-  while ((m = narrativeAmpRe.exec(bodyText)) !== null) {
-    const preview = bodyText.slice(m.index, m.index + 60) + (m[0].length > 60 ? "…" : "");
-    issues.push({ type: "amp-in-narrative", preview });
-  }
+  return citationRuleResult(id, findings, applicable);
+}
 
-  if (issues.length === 0) {
-    return {
-      id, status: "pass", passed: true, expected, expectedText: expected,
-      foundText: "Ampersand usage in citations appears correct.",
-      applicable: issues.length, checked: issues.length, matched: issues.length,
-      failed: 0, unknown: 0, found: "Ampersand usage OK",
-      applicableParagraphs: 0, details: [], howToFix: [], resources: [],
-    };
-  }
-
-  const details = issues.map(({ type, preview }) =>
-    type === "and-in-parens"
-      ? `Use "&" not "and" inside parenthetical citation: "${preview}"`
-      : `Use "and" not "&" in narrative citation: "${preview}"`,
-  );
-
-  return {
-    id, status: "fail", passed: false, expected, expectedText: expected,
-    foundText: `${issues.length} citation${issues.length === 1 ? "" : "s"} appear to use the wrong form of "and"/"&".`,
-    applicable: issues.length, checked: issues.length, matched: 0,
-    failed: issues.length, unknown: 0,
-    found: `${issues.length} ampersand issue(s)`,
-    applicableParagraphs: 0, details,
-    howToFix: getHowToFix(id), resources: [APA_IN_TEXT_FORMAT_RESOURCE],
-  };
+// Whether position `index` of a line lies inside an open parenthesis.
+function isInsideParentheses(text, index) {
+  const before = text.slice(0, index);
+  return before.lastIndexOf("(") > before.lastIndexOf(")");
 }
 
 function checkCitationEtAl(extracted, referencesHeading) {

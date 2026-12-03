@@ -161,9 +161,29 @@ const rules = {
     name: "„&“ und „und“ in Zitationen",
     category: "citations",
     howToFix: [
-        "Inside parenthetical citations, use \"&\" between author names: (Smith & Jones, 2020).",
-        "In narrative citations (outside parentheses), spell out \"and\": Smith and Jones (2020) found…",
+        "In der Klammer verbindest du die Namen mit „&“: (Schreiner & Tischler, 2006).",
+        "Im Fließtext schreibst du „und“ aus: Schreiner und Tischler (2006) zeigen …",
     ],
+    card: {
+      expected: "In Klammern steht „&“ zwischen den Autorennamen, im Fließtext „und“.",
+      foundPass: "„&“ und „und“ stehen in allen Zitationen richtig.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Zitation verwendet „&“ oder „und“ an der falschen Stelle."
+          : `${count} Zitationen verwenden „&“ oder „und“ an der falschen Stelle.`,
+    },
+    findings: {
+      "und-in-parentheses": {
+        message: "In einer Zitation in Klammern werden die Autorennamen mit „&“ verbunden, nicht mit „und“.",
+        howToFix: "Ersetze „und“ in der Klammer durch „&“.",
+        example: (text) => text.replace(/\s+(?:und|and)\s+(?=\p{Lu}|(?:von|van|de|der|di|du|da|le|la)\s)/gu, " & "),
+      },
+      "ampersand-in-running-text": {
+        message: "Im Fließtext wird „und“ ausgeschrieben; „&“ steht nur in Klammern.",
+        howToFix: "Ersetze „&“ durch „und“.",
+        example: (text) => text.replace(/\s*&\s*/, " und "),
+      },
+    },
   },
   "citation-et-al": {
     name: "Schreibweise von „et al.“",
