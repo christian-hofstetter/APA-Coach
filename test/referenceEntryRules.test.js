@@ -144,3 +144,105 @@ test("a single author comes before the same author with co-authors, and older wo
   const swapped = [ordered[0], ordered[1], ordered[2], ordered[4], ordered[3]];
   onlyFinding(referenceList(swapped), "reference-list-alphabetical-order", "Müller", 2);
 });
+
+test("an entry spread over several lines is positioned on the line that holds the flagged span", () => {
+  // Graz (2021) prints this entry over three lines; pasted that way, each is its own line.
+  const text = referenceList([
+    "Lohbeck, A., Schultheiß, J., Petermann, F., & Petermann, U. (2015). Die deutsche",
+    "Selbstbeurteilungsversion des Strengths and Difficulties Questionnaire (SDQ-Deu-S). Diagnostica, 61(4), 222–235.",
+    "doi:10.1026/0012-1924/a000153",
+  ]);
+  onlyFinding(text, "reference-doi-format", "doi:10.1026/0012-1924/a000153");
+});
+
+// ─── Year ──────────────────────────────────────────────────────────────────
+
+test("years from the guides' examples pass, including a German date and „n. d.“", () => {
+  noFindings(referenceList([
+    ...Object.values(GUIDE_ENTRIES),
+    // Graz (2021), Zeitungsartikel
+    "Menne, K. (2020, 8. Oktober). Superrechner ausgebremst. DIE ZEIT, S. 34.",
+    // Heidelberg (2020), with the German no-date token
+    "American Psychological Association. (n. d.). Style and grammar guidelines. https://apastyle.apa.org/style-grammar-guidelines",
+  ]), "reference-year-format");
+});
+
+test("a year without parentheses is a Finding on the year", () => {
+  const entry = "Brockett, O. P. 1987. History of the theatre. Allyn and Bacon.";
+  const finding = onlyFinding(referenceList([entry]), "reference-year-format", "1987.");
+  assert.equal(finding.example, "(1987).");
+});
+
+test("a missing period after the year is a Finding on the year", () => {
+  const entry = "Brockett, O. P. (1987) History of the theatre. Allyn and Bacon.";
+  const finding = onlyFinding(referenceList([entry]), "reference-year-format", "(1987)");
+  assert.equal(finding.example, "(1987).");
+});
+
+// ─── DOI format ────────────────────────────────────────────────────────────
+
+test("DOIs written as https://doi.org/… pass", () => {
+  noFindings(referenceList([GUIDE_ENTRIES.ausubel, GUIDE_ENTRIES.lohbeck]), "reference-doi-format");
+});
+
+test("old DOI forms are Findings with the corrected https://doi.org/ form", () => {
+  const base = "Lohbeck, A., Schultheiß, J., Petermann, F., & Petermann, U. (2015). Die deutsche Selbstbeurteilungsversion des SDQ. Diagnostica, 61(4), 222–235. ";
+  const corrected = "https://doi.org/10.1026/0012-1924/a000153";
+  for (const old of [
+    "doi:10.1026/0012-1924/a000153",
+    "DOI: 10.1026/0012-1924/a000153",
+    "http://dx.doi.org/10.1026/0012-1924/a000153",
+    "https://dx.doi.org/10.1026/0012-1924/a000153",
+    "http://doi.org/10.1026/0012-1924/a000153",
+    "10.1026/0012-1924/a000153",
+  ]) {
+    const finding = onlyFinding(referenceList([base + old]), "reference-doi-format", old);
+    assert.equal(finding.example, corrected, old);
+  }
+});
+
+// ─── Outdated phrases ──────────────────────────────────────────────────────
+
+test("a URL at the end, and „Abgerufen am …, von“ for changing pages, pass (Graz 2021)", () => {
+  noFindings(referenceList([
+    GUIDE_ENTRIES.streefkerk,
+    "Wirtz, M. A. (1995). Gesundheit, psychische. In Dorsch Lexikon der Psychologie. Abgerufen am 20.11.2020, von https://dorsch.hogrefe.com/stichwort/gesundheit-psychische",
+  ]), "reference-forbidden-phrases");
+});
+
+test("„Abgerufen von“, „Retrieved from“, „Available at“ and „accessed“ are each a Finding on the phrase", () => {
+  const cases = [
+    ["Streefkerk, R. (2019). APA 7th edition: The most notable changes. Scribbr. Abgerufen von https://www.scribbr.com/apa-style/apa-seventh-edition-changes/", "Abgerufen von"],
+    ["Streefkerk, R. (2019). APA 7th edition: The most notable changes. Scribbr. Retrieved from https://www.scribbr.com/apa-style/apa-seventh-edition-changes/", "Retrieved from"],
+    ["Streefkerk, R. (2019). APA 7th edition: The most notable changes. Scribbr. Available at: https://www.scribbr.com/apa-style/apa-seventh-edition-changes/", "Available at:"],
+    ["Streefkerk, R. (2019). APA 7th edition: The most notable changes. Scribbr. https://www.scribbr.com/apa-style/apa-seventh-edition-changes/ (accessed 10 July 2024)", "accessed"],
+  ];
+  for (const [entry, span] of cases) {
+    const finding = onlyFinding(referenceList([entry]), "reference-forbidden-phrases", span);
+    assert.match(finding.message, /APA/);
+  }
+});
+
+// ─── Short links ───────────────────────────────────────────────────────────
+
+test("URLs that lead to the page itself pass", () => {
+  noFindings(referenceList([GUIDE_ENTRIES.funke, GUIDE_ENTRIES.streefkerk]), "reference-short-link");
+});
+
+test("a URL that is only a domain is a Finding on the URL", () => {
+  const entry = "Streefkerk, R. (2019). APA 7th edition: The most notable changes. Scribbr. https://www.scribbr.com/";
+  const finding = onlyFinding(referenceList([entry]), "reference-short-link", "https://www.scribbr.com/");
+  assert.match(finding.message, /Startseite/);
+});
+
+// ─── Unapproved domains ────────────────────────────────────────────────────
+
+test("sources from the guides pass the unapproved-domains Rule", () => {
+  noFindings(referenceList(Object.values(GUIDE_ENTRIES)), "unapproved-source");
+});
+
+test("a Wikipedia URL is a Finding on the URL", () => {
+  const entry = "Gedächtnis. (2024, 3. März). In Wikipedia. https://de.wikipedia.org/wiki/Ged%C3%A4chtnis";
+  const finding = onlyFinding(referenceList([entry]), "unapproved-source", "https://de.wikipedia.org/wiki/Ged%C3%A4chtnis");
+  assert.match(finding.message, /wissenschaftlich/);
+});

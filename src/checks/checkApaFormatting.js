@@ -35,14 +35,6 @@ const APA_REFERENCE_FORMAT_RESOURCE = {
   label: "APA Style: Reference Examples",
   url: "https://apastyle.apa.org/style-grammar-guidelines/references/examples",
 };
-const APA_AUTHORS_RESOURCE = {
-  label: "APA Style: Author Format",
-  url: "https://apastyle.apa.org/style-grammar-guidelines/references/elements-list-entry",
-};
-const APA_DOI_FORMAT_RESOURCE = {
-  label: "APA Style: DOIs and URLs",
-  url: "https://apastyle.apa.org/style-grammar-guidelines/references/dois-urls",
-};
 const APA_IN_TEXT_FORMAT_RESOURCE = {
   label: "APA Style: In-Text Citation Format",
   url: "https://apastyle.apa.org/style-grammar-guidelines/citations/basic-principles",
@@ -549,16 +541,6 @@ function isDomainOnlyUrl(url) {
   } catch {
     return false;
   }
-}
-
-function extractVisibleUrls(text) {
-  return (text.match(/https?:\/\/[^\s,)<>]+/gi) || []);
-}
-
-function groupHasDomainOnlyUrl(group) {
-  const combined = group.map((p) => p.text).join(" ");
-  if (extractVisibleUrls(combined).some(isDomainOnlyUrl)) return true;
-  return group.some((p) => p.hyperlinkUrls && p.hyperlinkUrls.some(isDomainOnlyUrl));
 }
 
 function groupReferenceEntries(referenceParagraphs) {
@@ -1127,50 +1109,33 @@ function checkUnconvertedMarkup(extracted) {
   };
 }
 
-function checkReferenceShortLinks(extracted, referencesHeading) {
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const groups = groupReferenceEntries(referenceParagraphs);
+// Every visible URL in a Reference entry, without trailing sentence punctuation.
+function findEntryUrls(entry) {
+  return [...entry.text.matchAll(/https?:\/\/[^\s,)<>]+/giu)].map((match) => {
+    const url = match[0].replace(/[.;:]+$/, "");
+    return { url, index: match.index, length: url.length };
+  });
+}
 
-  if (groups.length === 0) {
-    return {
-      id: "reference-short-link",
-      status: "review", passed: false,
-      expected: "Each reference URL should link directly to the specific article or page, not just the website homepage.",
-      expectedText: "Each reference URL should link directly to the specific article or page, not just the website homepage.",
-      foundText: "APA Coach could not find any reference entries to check for short links.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "No references found", applicableParagraphs: 0,
-      details: [], howToFix: [], resources: [], missingItems: [], missingItemsLabel: "",
-    };
+// A Rule that flags single URLs of the Reference entries: those for which
+// `isFlagged(url)` holds are Findings of `kind`.
+function checkEntryUrls(id, kind, extracted, referencesHeading, isFlagged) {
+  const entries = getReferenceEntryLines(extracted, referencesHeading);
+  if (entries.length === 0) return noReferenceEntriesResult(id);
+  const findings = [];
+  const flaggedEntries = [];
+  for (const entry of entries) {
+    const flagged = findEntryUrls(entry).filter(({ url }) => isFlagged(url));
+    for (const { index, length } of flagged) findings.push(findingInEntry(id, kind, entry, index, length));
+    if (flagged.length > 0) flaggedEntries.push(entry);
   }
+  return finishEntryRule(id, entries, flaggedEntries, findings);
+}
 
-  const shortLinkGroups = groups.filter(groupHasDomainOnlyUrl);
-  const status = shortLinkGroups.length === 0 ? "pass" : "fail";
-  const total = groups.length;
-
-  const missingItems = shortLinkGroups.map((g) =>
-    g[0].text.length > 80 ? g[0].text.substring(0, 80) + "…" : g[0].text,
-  );
-
-  return {
-    id: "reference-short-link",
-    status, passed: status === "pass",
-    expected: "Each reference URL should link directly to the specific article or page, not just the website homepage.",
-    expectedText: "Each reference URL should link directly to the specific article or page, not just the website homepage.",
-    foundText:
-      status === "pass"
-        ? `All ${total} references with URLs appear to link to a specific page.`
-        : `${shortLinkGroups.length} of ${total} reference${total === 1 ? "" : "s"} appear to use a domain-only URL (e.g., https://www.example.com) instead of a direct link to the article.`,
-    applicable: total, checked: total, matched: total - shortLinkGroups.length,
-    failed: shortLinkGroups.length, unknown: 0,
-    found: status === "pass" ? "No short links detected" : `${shortLinkGroups.length} reference(s) use a domain-only URL`,
-    applicableParagraphs: referenceParagraphs.length,
-    details: missingItems.map((item) => `Short link: "${item}"`),
-    howToFix: status === "fail" ? getHowToFix("reference-short-link") : [],
-    resources: [],
-    missingItems: status === "fail" ? missingItems : [],
-    missingItemsLabel: "References with domain-only URLs:",
-  };
+// A URL that only names the website ("https://www.scribbr.com/") rather than
+// the page that was cited.
+function checkReferenceShortLinks(extracted, referencesHeading) {
+  return checkEntryUrls("reference-short-link", "domain-only", extracted, referencesHeading, isDomainOnlyUrl);
 }
 
 function urlMatchesUnapproved(url) {
@@ -1182,52 +1147,12 @@ function urlMatchesUnapproved(url) {
   }
 }
 
-function groupHasUnapprovedSource(group) {
-  const combined = group.map((p) => p.text).join(" ");
-  if (extractVisibleUrls(combined).some(urlMatchesUnapproved)) return true;
-  return group.some((p) => p.hyperlinkUrls && p.hyperlinkUrls.some(urlMatchesUnapproved));
-}
-
+// Websites that are not citable academic sources (upstream's list: essay
+// mills, homework-help and Q&A sites, wikis).
 function checkUnapprovedSources(extracted, referencesHeading) {
-  const id = "unapproved-source";
-  const expected = "References must use sources approved for academic use at AIU.";
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const groups = groupReferenceEntries(referenceParagraphs);
-
-  if (groups.length === 0) {
-    return {
-      id, status: "review", passed: false,
-      expected, expectedText: expected,
-      foundText: "APA Coach could not find any reference entries to check.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "No references found", applicableParagraphs: 0,
-      details: [], howToFix: [], resources: [], missingItems: [], missingItemsLabel: "",
-    };
-  }
-
-  const badGroups = groups.filter(groupHasUnapprovedSource);
-  const status = badGroups.length === 0 ? "pass" : "fail";
-  const missingItems = badGroups.map((g) =>
-    g[0].text.length > 80 ? g[0].text.substring(0, 80) + "…" : g[0].text,
-  );
-
-  return {
-    id, status, passed: status === "pass",
-    expected, expectedText: expected,
-    foundText: status === "pass"
-      ? `All ${groups.length} references appear to use approved sources.`
-      : `${badGroups.length} of ${groups.length} reference${groups.length === 1 ? "" : "s"} use a source that is not approved for academic use at AIU.`,
-    applicable: groups.length, checked: groups.length,
-    matched: groups.length - badGroups.length, failed: badGroups.length, unknown: 0,
-    found: status === "pass" ? "No unapproved sources detected" : `${badGroups.length} unapproved source(s) found`,
-    applicableParagraphs: referenceParagraphs.length,
-    details: missingItems.map((item) => `Unapproved source: "${item}"`),
-    howToFix: status === "fail" ? getHowToFix(id) : [],
-    resources: [],
-    missingItems: status === "fail" ? missingItems : [],
-    missingItemsLabel: "References using unapproved sources:",
-  };
+  return checkEntryUrls("unapproved-source", "unapproved-domain", extracted, referencesHeading, urlMatchesUnapproved);
 }
+
 
 // ─── Phase 2: Reference facet checks ────────────────────────────────────────
 
@@ -1354,80 +1279,40 @@ function checkReferenceAuthors(extracted, referencesHeading) {
 }
 
 
+// The year in parentheses after the authors: "(2019)", "(1983a)",
+// "(2020, 8. Oktober)", "(n. d.)".
+const REFERENCE_YEAR_RE = /\((\d{4}[a-z]?|n\.\s?d\.)(?:,\s*[^)]+)?\)/u;
+
 function checkReferenceYear(extracted, referencesHeading) {
   const id = "reference-year-format";
-  const expected = "APA requires the year in parentheses followed by a period: (2020). Title…";
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
+  const entries = getReferenceEntryLines(extracted, referencesHeading);
+  if (entries.length === 0) return noReferenceEntriesResult(id);
 
-  if (entryParagraphs.length === 0) {
-    return {
-      id, status: "review", passed: false, expected, expectedText: expected,
-      foundText: "No reference entries found.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "No references", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
-    };
-  }
-
-  const failures = [];
+  const findings = [];
+  const flaggedEntries = [];
   const unknowns = [];
-  const details = [];
-  const missingItems = [];
-  let missingParensCount = 0;
-  let missingPeriodCount = 0;
 
-  for (const p of entryParagraphs) {
-    const yearM = p.text.match(/\((\d{4}[a-z]?|n\.\s?d\.)(?:,\s*[^)]+)?\)/);
-    if (!yearM) {
-      const bareYearM = p.text.match(BARE_YEAR_FALLBACK_RE);
-      if (bareYearM) {
-        failures.push(p);
-        missingParensCount += 1;
-        const preview = p.text.length > 70 ? p.text.slice(0, 70) + "…" : p.text;
-        details.push(`Year "${bareYearM[1]}" should be in parentheses: (${bareYearM[1]}). — found: "${preview}"`);
-        const parsed = parseReferenceEntry(p);
-        const authorLabel = parsed.authorsRaw ? `${parsed.authorsRaw.split(",")[0]}: ` : "";
-        missingItems.push(`${authorLabel}"${preview}"`);
-      } else {
-        unknowns.push(p);
-      }
+  for (const entry of entries) {
+    const year = entry.text.match(REFERENCE_YEAR_RE);
+    if (!year) {
+      // "Brockett, O. P. 1987. History …": flag the year with its period.
+      const bareYear = entry.text.match(BARE_YEAR_FALLBACK_RE);
+      if (!bareYear) { unknowns.push(entry); continue; }
+      const periodIdx = entry.text.indexOf(".", bareYear.index + bareYear[1].length);
+      findings.push(findingInEntry(id, "missing-parentheses", entry, bareYear.index, periodIdx + 1 - bareYear.index));
+      flaggedEntries.push(entry);
       continue;
     }
-    const afterParen = p.text.slice(yearM.index + yearM[0].length);
-    if (afterParen.trim().length > 0 && !/^\s*\./.test(afterParen)) {
-      failures.push(p);
-      missingPeriodCount += 1;
-      const preview = p.text.length > 70 ? p.text.slice(0, 70) + "…" : p.text;
-      details.push(`Missing period after year "(${yearM[1]})": "${preview}"`);
-      const parsed = parseReferenceEntry(p);
-      const authorLabel = parsed.authorsRaw
-        ? `${parsed.authorsRaw.split(",")[0]}${parsed.year ? ` (${parsed.year})` : ""}: `
-        : "";
-      missingItems.push(`${authorLabel}"${preview}"`);
+    const afterYear = entry.text.slice(year.index + year[0].length);
+    if (afterYear.trim().length > 0 && !/^\s*\./.test(afterYear)) {
+      findings.push(findingInEntry(id, "missing-period", entry, year.index, year[0].length));
+      flaggedEntries.push(entry);
     }
   }
 
-  const foundText =
-    failures.length > 0
-      ? [
-          missingParensCount > 0
-            ? `${missingParensCount} reference${missingParensCount === 1 ? "" : "s"} ${missingParensCount === 1 ? "is" : "are"} missing parentheses around the year.`
-            : null,
-          missingPeriodCount > 0
-            ? `${missingPeriodCount} reference${missingPeriodCount === 1 ? "" : "s"} appear to be missing a period after the year.`
-            : null,
-        ].filter(Boolean).join(" ")
-      : unknowns.length > 0
-        ? "APA Coach could not verify year format for some references."
-        : "Reference year formatting appears correct.";
-
-  return {
-    ...finishCheck(id, expected, foundText, entryParagraphs, failures, unknowns, details,
-      getHowToFix(id), [APA_REFERENCE_FORMAT_RESOURCE]),
-    missingItems: missingItems.length > 0 ? missingItems : [],
-    missingItemsLabel: missingItems.length > 0 ? "References with year format issues:" : "",
-  };
+  return finishEntryRule(id, entries, flaggedEntries, findings, unknowns);
 }
+
 
 function checkReferenceTitleCapitalization(extracted, referencesHeading) {
   const id = "reference-title-capitalization";
@@ -1766,93 +1651,68 @@ function checkReferencePunctuation(extracted, referencesHeading) {
   };
 }
 
+// Outdated ways of writing a DOI, each flagged with its https://doi.org/ form.
+// Earlier patterns win where two overlap. The DOI itself ends at whitespace;
+// trailing sentence punctuation is not part of it.
+const OLD_DOI_FORMS = [
+  { kind: "doi-prefix", re: /(?<!\p{L})doi:\s*10\.\d{4,}\/\S+/giu },
+  { kind: "old-doi-url", re: /https?:\/\/dx\.doi\.org\/\S+|http:\/\/doi\.org\/\S+/giu },
+  { kind: "bare-doi", re: /(?<![\p{L}\p{N}/:.])10\.\d{4,}\/\S+/gu },
+];
+
 function checkReferenceDOIFormat(extracted, referencesHeading) {
   const id = "reference-doi-format";
-  const expected = 'APA requires DOIs as full URLs: https://doi.org/10.xxxx — not "doi:" or "http://dx.doi.org/".';
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
+  const entries = getReferenceEntryLines(extracted, referencesHeading);
+  if (entries.length === 0) return noReferenceEntriesResult(id);
 
-  if (entryParagraphs.length === 0) {
-    return {
-      id, status: "review", passed: false, expected, expectedText: expected,
-      foundText: "No reference entries found.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "No references", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
-    };
-  }
-
-  const failures = [];
-  const details = [];
-
-  for (const p of entryParagraphs) {
-    const text = p.text;
-    if (/\bdoi:\s*10\./i.test(text)) {
-      failures.push(p);
-      details.push(`Use "https://doi.org/10.xxx" not "doi:10.xxx" — found in: "${text.slice(0, 70)}"`);
-      continue;
-    }
-    if (/\bhttp:\/\/(?:dx\.)?doi\.org\//i.test(text)) {
-      failures.push(p);
-      details.push(`Use "https://doi.org/" not "http://dx.doi.org/" — found in: "${text.slice(0, 70)}"`);
-      continue;
-    }
-    // Bare DOI: 10.xxxx/... not already preceded by https://doi.org/ or doi:
-    const bareDoiMatch = text.match(/\b(10\.\d{4,}\/\S+)/);
-    if (bareDoiMatch) {
-      const before = text.slice(0, text.indexOf(bareDoiMatch[1]));
-      if (!/https?:\/\/(?:dx\.)?doi\.org\/$/i.test(before) && !/doi:\s*$/i.test(before)) {
-        const doi = bareDoiMatch[1].replace(/[.,;)]+$/, "");
-        failures.push(p);
-        details.push(`Bare DOI must be a full URL — replace "${doi}" with "https://doi.org/${doi}"`);
+  const findings = [];
+  const flaggedEntries = [];
+  for (const entry of entries) {
+    const spans = [];
+    for (const { kind, re } of OLD_DOI_FORMS) {
+      for (const match of entry.text.matchAll(re)) {
+        const length = match[0].replace(/[.,;)]+$/, "").length;
+        const overlaps = spans.some((s) => match.index < s.index + s.length && s.index < match.index + length);
+        if (!overlaps) spans.push({ kind, index: match.index, length });
       }
     }
+    spans.sort((a, b) => a.index - b.index);
+    for (const { kind, index, length } of spans) findings.push(findingInEntry(id, kind, entry, index, length));
+    if (spans.length > 0) flaggedEntries.push(entry);
   }
 
-  const foundText =
-    failures.length > 0
-      ? `${failures.length} reference${failures.length === 1 ? "" : "s"} use an outdated or incorrect DOI format.`
-      : "Reference DOI formatting appears correct.";
-
-  return finishCheck(id, expected, foundText, entryParagraphs, failures, [], details,
-    getHowToFix(id), [APA_DOI_FORMAT_RESOURCE]);
+  return finishEntryRule(id, entries, flaggedEntries, findings);
 }
+
+// APA 6 and English-language wording before a URL or around an access date.
+// „Zugriff am …“ and „Verfügbar unter“ belong to reference-access-phrase.
+// „Abgerufen am …, von“ and "Retrieved Month Day, Year, from" stay allowed for
+// pages that change (Graz 2021, APA 7).
+const OUTDATED_PHRASES = [
+  { kind: "abgerufen-von", re: /(?<!\p{L})Abgerufen\s+von(?!\p{L})/gu },
+  { kind: "retrieved-from", re: /(?<!\p{L})Retrieved\s+from(?!\p{L})/giu },
+  { kind: "available-at", re: /(?<!\p{L})Available\s+(?:at|from)(?!\p{L}):?/giu },
+  { kind: "accessed", re: /(?<!\p{L})accessed(?!\p{L})/giu },
+];
 
 function checkReferenceForbiddenPhrases(extracted, referencesHeading) {
   const id = "reference-forbidden-phrases";
-  const expected = 'APA references do not use "Available at" or "accessed" — write the URL directly.';
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
+  const entries = getReferenceEntryLines(extracted, referencesHeading);
+  if (entries.length === 0) return noReferenceEntriesResult(id);
 
-  if (entryParagraphs.length === 0) {
-    return {
-      id, status: "review", passed: false, expected, expectedText: expected,
-      foundText: "No reference entries found.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "No references", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
-    };
+  const findings = [];
+  const flaggedEntries = [];
+  for (const entry of entries) {
+    const found = OUTDATED_PHRASES.flatMap(({ kind, re }) =>
+      [...entry.text.matchAll(re)].map((match) => ({ kind, index: match.index, length: match[0].length })));
+    found.sort((a, b) => a.index - b.index);
+    for (const { kind, index, length } of found) findings.push(findingInEntry(id, kind, entry, index, length));
+    if (found.length > 0) flaggedEntries.push(entry);
   }
 
-  const failures = [];
-  const details = [];
-
-  for (const p of entryParagraphs) {
-    const text = p.text;
-    if (/\bavailable\s+at\b/i.test(text)) {
-      failures.push(p);
-      details.push(`Remove "Available at" — write the URL directly: "${text.slice(0, 80)}…"`);
-    } else if (/\baccessed\b/i.test(text)) {
-      failures.push(p);
-      details.push(`Remove "accessed" and the access date — APA does not use this: "${text.slice(0, 80)}…"`);
-    }
-  }
-
-  const foundText = failures.length === 0
-    ? `All ${entryParagraphs.length} references use correct URL phrasing.`
-    : `${failures.length} reference${failures.length === 1 ? "" : "s"} use non-APA phrases ("Available at" or "accessed").`;
-
-  return finishCheck(id, expected, foundText, entryParagraphs, failures, [], details,
-    getHowToFix(id), []);
+  return finishEntryRule(id, entries, flaggedEntries, findings);
 }
+
 
 // ─── Phase 2.5: Citation facet checks ───────────────────────────────────────
 
