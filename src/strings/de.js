@@ -115,6 +115,20 @@ const ui = {
   footerCopyright: "APA Coach © 2026 Patrick Frank",
   footerLicense: "Lizenz: GPL-3.0",
 
+  // About box („Über APA Coach“). URLs are shown as text because the desktop
+  // window does not open external links.
+  about: {
+    button: "Über APA Coach",
+    title: "Über APA Coach",
+    version: (version) => `Version ${version}`,
+    license: "Lizenz: GNU General Public License, Version 3 (GPL-3.0). Du darfst dieses Programm nutzen, verändern und weitergeben, sofern jede weitergegebene Fassung ebenfalls unter der GPL-3.0 mit Quellcode veröffentlicht wird.",
+    upstreamCredit: "Dieses Programm basiert auf APA Coach von Patrick Frank:",
+    upstreamUrl: "https://github.com/PatrickFrankAIU/APA-Coach",
+    sourceLabel: "Quellcode dieser Fassung:",
+    sourceUrl: "https://github.com/christian-hofstetter/APA-Coach",
+    close: "Schließen",
+  },
+
   offlineLinkCheck: {
     expected: "Jede DOI sollte zur zitierten Quelle führen. Jede URL sollte erreichbar sein und zur zitierten Seite führen.",
     foundText: "Keine Internetverbindung – die Links im Literaturverzeichnis wurden nicht geprüft. Die übrigen Ergebnisse sind vollständig.",

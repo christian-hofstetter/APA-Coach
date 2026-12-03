@@ -26,7 +26,10 @@ function commonJsSourceBridge() {
 }
 
 module.exports = {
-  base: "/APA-Coach/",
+  // Relative asset paths so the build loads from Tauri's custom protocol.
+  base: "./",
+  // Tauri's devUrl expects this exact port.
+  server: { port: 5173, strictPort: true },
   plugins: [
     react(),
     commonJsSourceBridge(),
