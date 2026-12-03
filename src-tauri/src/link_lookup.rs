@@ -1,5 +1,5 @@
-// „Links prüfen“: looks up the DOIs (at Crossref) and URLs of the Reference
-// list. The webview sends only the DOIs and URLs, never the Pasted text
+// „Links prüfen“: looks up the DOIs (at Crossref, then at the doi.org handle
+// API if Crossref does not know them) and URLs of the Reference list. The webview sends only the DOIs and URLs, never the Pasted text
 // (ADR 0002). What each outcome means is decided by `link_verdict`.
 
 use std::sync::Arc;
@@ -10,11 +10,12 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tokio::time::{timeout_at, Instant};
 
-use crate::link_verdict::{link_verdict, LinkVerdict, LookupOutcome};
+use crate::link_verdict::{doi_verdict, handle_outcome, link_verdict, HandleOutcome, LinkVerdict, LookupOutcome};
 
 // ADR 0002: the app names itself by the fork's URL and sends no email address.
 const USER_AGENT: &str = "APA-Coach-Desktop (+https://github.com/christian-hofstetter/APA-Coach)";
 const CROSSREF_HOST: &str = "api.crossref.org";
+const HANDLE_API: &str = "https://doi.org/api/handles";
 
 // Upstream's limits: at most 5 lookups at once, 8 s per Crossref request,
 // 6 s per URL, and 13 s for the whole run.
@@ -23,11 +24,17 @@ const DOI_TIMEOUT: Duration = Duration::from_secs(8);
 const URL_TIMEOUT: Duration = Duration::from_secs(6);
 const DEADLINE: Duration = Duration::from_secs(13);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LinkKind {
+    Doi,
+    Url,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkTarget {
-    /// "doi" or "url"
-    pub kind: String,
+    pub kind: LinkKind,
     pub value: String,
 }
 
@@ -43,10 +50,9 @@ pub struct CrossrefWork {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkResult {
-    pub kind: String,
+    pub kind: LinkKind,
     pub value: String,
-    /// "ok" | "dead" | "unverifiable"
-    pub verdict: &'static str,
+    pub verdict: LinkVerdict,
     pub crossref: Option<CrossrefWork>,
 }
 
@@ -86,9 +92,8 @@ pub async fn verify_links(targets: Vec<LinkTarget>) -> LinkLookup {
                 lookup(&client, &target).await
             })
             .await;
-            let (outcome, crossref) = looked_up.unwrap_or((LookupOutcome::TimedOut, None));
-            let verdict = link_verdict(outcome, true);
-            (index, LinkResult { kind: target.kind, value: target.value, verdict: verdict.as_str(), crossref })
+            let (verdict, crossref) = looked_up.unwrap_or((LinkVerdict::Unverifiable, None));
+            (index, LinkResult { kind: target.kind, value: target.value, verdict, crossref })
         });
     }
 
@@ -110,20 +115,28 @@ fn unverifiable(target: LinkTarget) -> LinkResult {
     LinkResult {
         kind: target.kind,
         value: target.value,
-        verdict: LinkVerdict::Unverifiable.as_str(),
+        verdict: LinkVerdict::Unverifiable,
         crossref: None,
     }
 }
 
-async fn lookup(client: &reqwest::Client, target: &LinkTarget) -> (LookupOutcome, Option<CrossrefWork>) {
-    if target.kind == "doi" {
-        lookup_doi(client, &target.value).await
-    } else {
-        (lookup_url(client, &target.value).await, None)
+async fn lookup(client: &reqwest::Client, target: &LinkTarget) -> (LinkVerdict, Option<CrossrefWork>) {
+    match target.kind {
+        LinkKind::Doi => {
+            let (outcome, crossref) = lookup_crossref(client, &target.value).await;
+            // Crossref is only one DOI registration agency: before calling a DOI
+            // dead, ask the handle system whether any agency registered it.
+            let handle = match outcome {
+                LookupOutcome::Status(404) | LookupOutcome::Status(410) => lookup_handle(client, &target.value).await,
+                _ => HandleOutcome::Unknown,
+            };
+            (doi_verdict(outcome, handle), crossref)
+        }
+        LinkKind::Url => (link_verdict(lookup_url(client, &target.value).await), None),
     }
 }
 
-async fn lookup_doi(client: &reqwest::Client, doi: &str) -> (LookupOutcome, Option<CrossrefWork>) {
+async fn lookup_crossref(client: &reqwest::Client, doi: &str) -> (LookupOutcome, Option<CrossrefWork>) {
     let url = format!("https://{CROSSREF_HOST}/works/{}", encode_component(doi));
     let mut response = client.get(&url).timeout(DOI_TIMEOUT).send().await;
     // Crossref's public pool rate-limits; retry once after a second.
@@ -143,6 +156,20 @@ async fn lookup_doi(client: &reqwest::Client, doi: &str) -> (LookupOutcome, Opti
         Ok(body) => (LookupOutcome::Status(status), Some(crossref_work(&body))),
         Err(_) => (LookupOutcome::OtherFailure, None),
     }
+}
+
+async fn lookup_handle(client: &reqwest::Client, doi: &str) -> HandleOutcome {
+    let url = format!("{HANDLE_API}/{}", encode_path(doi));
+    let response = match client.get(&url).timeout(DOI_TIMEOUT).send().await {
+        Ok(response) => response,
+        Err(_) => return HandleOutcome::Unknown,
+    };
+    let status = response.status().as_u16();
+    let response_code = match response.json::<serde_json::Value>().await {
+        Ok(body) => body["responseCode"].as_i64(),
+        Err(_) => None,
+    };
+    handle_outcome(status, response_code)
 }
 
 async fn lookup_url(client: &reqwest::Client, url: &str) -> LookupOutcome {
@@ -187,13 +214,53 @@ fn crossref_work(body: &serde_json::Value) -> CrossrefWork {
 
 // Like JavaScript's encodeURIComponent.
 fn encode_component(text: &str) -> String {
+    encode(text, b"-_.!~*'()")
+}
+
+// Like encode_component, but keeps "/": the handle API takes the DOI's prefix
+// and suffix as path segments.
+fn encode_path(text: &str) -> String {
+    encode(text, b"-_.!~*'()/")
+}
+
+fn encode(text: &str, keep: &[u8]) -> String {
     let mut encoded = String::new();
     for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
+        if byte.is_ascii_alphanumeric() || keep.contains(&byte) {
             encoded.push(byte as char);
         } else {
             encoded.push_str(&format!("%{byte:02X}"));
         }
     }
     encoded
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn link_kinds_are_lowercase_on_the_wire() {
+        let target: LinkTarget = serde_json::from_str(r#"{"kind":"doi","value":"10.1/x"}"#).unwrap();
+        assert_eq!(target.kind, LinkKind::Doi);
+        let target: LinkTarget = serde_json::from_str(r#"{"kind":"url","value":"https://a.de"}"#).unwrap();
+        assert_eq!(target.kind, LinkKind::Url);
+        assert!(serde_json::from_str::<LinkTarget>(r#"{"kind":"isbn","value":"x"}"#).is_err());
+    }
+
+    #[test]
+    fn results_serialize_kind_and_verdict_as_strings() {
+        let result = LinkResult { kind: LinkKind::Doi, value: "10.1/x".into(), verdict: LinkVerdict::Dead, crossref: None };
+        assert_eq!(
+            serde_json::to_string(&result).unwrap(),
+            r#"{"kind":"doi","value":"10.1/x","verdict":"dead","crossref":null}"#
+        );
+    }
+
+    #[test]
+    fn handle_paths_keep_the_slash() {
+        assert_eq!(encode_path("10.1026/2151-2604/a000400"), "10.1026/2151-2604/a000400");
+        assert_eq!(encode_path("10.1002/(SICI)1097<3::AID>"), "10.1002/(SICI)1097%3C3%3A%3AAID%3E");
+        assert_eq!(encode_component("10.1/x"), "10.1%2Fx");
+    }
 }
