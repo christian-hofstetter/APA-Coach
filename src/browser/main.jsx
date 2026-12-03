@@ -2,13 +2,14 @@ import React, { useId, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import apaCoachLogoUrl from "../../apa-coach-logo.svg";
 import packageInfo from "../../package.json";
-import { analyzePastedText } from "./apaBrowser.js";
+import { analyzePastedText, hasReferenceListHeading } from "./apaBrowser.js";
+import { ui, categories, categoryOrder, ruleText } from "../strings/de.js";
 import { AboutBox } from "./AboutBox.jsx";
 import "./styles.css";
 
 const APP_INFO = {
   version: packageInfo.version,
-  lastUpdated: "July 24, 2026",
+  lastUpdated: ui.lastUpdated,
   supportEmail: "pfrank@aiuniv.edu",
   resources: [
     {
@@ -26,66 +27,30 @@ const STATUS_ORDER = {
   skipped: 4,
 };
 
-const CHECK_CATEGORY = {
-  // Paper formatting
-  "Unconverted markup symbols": "Paper formatting",
-  // References
-  "References page": "References",
-  "References alphabetical order": "References",
-  "Reference completeness": "References",
-  "Reference DOI/URL": "References",
-  "Reference short link": "References",
-  "Unapproved source": "References",
-  "Reference authors": "References",
-  "Reference year format": "References",
-  "Reference title capitalization": "References",
-  "Reference italics": "References",
-  "Reference punctuation": "References",
-  "Reference DOI format": "References",
-  "Reference forbidden phrases": "References",
-  "Reference link verification": "References",
-  // Citations
-  "In-text citations": "Citations",
-  "Uncited references": "Citations",
-  "Unmatched citations": "Citations",
-  "Personal communication": "Citations",
-  "Citation ampersand": "Citations",
-  "Citation et al. format": "Citations",
-  "Citation comma": "Citations",
-  "Citation no-date format": "Citations",
-  "Citation page format": "Citations",
-  "Citation multiple sources": "Citations",
-  "Citation alphabetical order": "Citations",
-  "Citation title format": "Citations",
-  "Citation year suffix": "Citations",
-  "Secondary citations": "Citations",
-};
-
-const CATEGORY_ORDER = ["Paper formatting", "Citations", "References"];
+// A Rule's category key ("citations", "references", "other"), from the string table.
+function categoryOf(check) {
+  return ruleText(check.id).category;
+}
 
 function sortChecks(checks) {
   return [...checks].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
-}
-
-function categorySlug(label) {
-  return label.toLowerCase().replace(/\s+/g, "-");
 }
 
 function getCategoryLinksForStatuses(checks, statuses) {
   const groups = new Map();
   for (const check of checks) {
     if (!statuses.includes(check.status)) continue;
-    const cat = CHECK_CATEGORY[check.rule] ?? "Other";
+    const cat = categoryOf(check);
     if (!groups.has(cat)) groups.set(cat, { count: 0, primaryStatus: check.status });
     const g = groups.get(cat);
     g.count++;
     if (STATUS_ORDER[check.status] < STATUS_ORDER[g.primaryStatus]) g.primaryStatus = check.status;
   }
   const links = [];
-  for (const cat of [...CATEGORY_ORDER, "Other"]) {
+  for (const cat of categoryOrder) {
     if (groups.has(cat)) {
       const { count, primaryStatus } = groups.get(cat);
-      links.push({ label: cat, count, href: `#${primaryStatus}-${categorySlug(cat)}` });
+      links.push({ key: cat, label: categories[cat], count, href: `#${primaryStatus}-${cat}` });
     }
   }
   return links;
@@ -100,39 +65,39 @@ function computeIssueNumbers(allChecks) {
   const numbers = new Map();
   for (const check of allChecks) {
     if (check.status !== "fail" && check.status !== "warn") continue;
-    const cat = CHECK_CATEGORY[check.rule] ?? "Other";
+    const cat = categoryOf(check);
     const next = (counters.get(cat) ?? 0) + 1;
     counters.set(cat, next);
-    numbers.set(check.rule, { category: cat, number: next });
+    numbers.set(check.id, { category: categories[cat], number: next });
   }
   return numbers;
 }
 
 function CheckList({ checks, status, issueNumbers }) {
-  const categories = useMemo(() => {
+  const grouped = useMemo(() => {
     const groups = new Map();
     for (const check of checks) {
-      const cat = CHECK_CATEGORY[check.rule] ?? "Other";
+      const cat = categoryOf(check);
       if (!groups.has(cat)) groups.set(cat, []);
       groups.get(cat).push(check);
     }
     const ordered = [];
-    for (const cat of [...CATEGORY_ORDER, "Other"]) {
-      if (groups.has(cat)) ordered.push({ label: cat, checks: groups.get(cat) });
+    for (const cat of categoryOrder) {
+      if (groups.has(cat)) ordered.push({ key: cat, label: categories[cat], checks: groups.get(cat) });
     }
     return ordered;
   }, [checks]);
 
   return (
     <>
-      {categories.map(({ label, checks: catChecks }) => (
-        <React.Fragment key={label}>
-          <div id={`${status}-${categorySlug(label)}`} className="check-category-label">
+      {grouped.map(({ key, label, checks: catChecks }) => (
+        <React.Fragment key={key}>
+          <div id={`${status}-${key}`} className="check-category-label">
             <span>{label}</span>
-            <a href="#top" className="check-category-top">Back to top</a>
+            <a href="#top" className="check-category-top">{ui.backToTop}</a>
           </div>
           {catChecks.map((check) => (
-            <CheckCard key={check.rule} check={check} issueNumber={issueNumbers?.get(check.rule)} />
+            <CheckCard key={check.id} check={check} issueNumber={issueNumbers?.get(check.id)} />
           ))}
         </React.Fragment>
       ))}
@@ -149,8 +114,8 @@ function SummaryCell({ label, links, colorClass }) {
           <span className="summary-cell-zero">—</span>
         ) : (
           <ul className="summary-cat-links" role="list">
-            {links.map(({ label: catLabel, count, href }) => (
-              <li key={catLabel}>
+            {links.map(({ key, label: catLabel, count, href }) => (
+              <li key={key}>
                 <a href={href} className="summary-cat-link">
                   <span className="summary-cat-name">{catLabel}</span>
                   <span className="summary-cat-count">{count}</span>
@@ -168,7 +133,6 @@ function Summary({ report, checks }) {
   const { failed, warn = 0, review } = report.summary;
   const issueCount = failed + warn;
   const isReady = issueCount === 0;
-  const issueText = issueCount === 1 ? "issue" : "issues";
 
   const failLinks = useMemo(() => getCategoryLinksForStatuses(checks, ["fail", "warn"]), [checks]);
   const reviewLinks = useMemo(() => getCategoryLinksForStatuses(checks, ["review"]), [checks]);
@@ -177,32 +141,32 @@ function Summary({ report, checks }) {
   return (
     <section className="summary" aria-labelledby="summary-heading">
       <div>
-        <p className="eyebrow">Report summary</p>
+        <p className="eyebrow">{ui.summaryEyebrow}</p>
         <h2 id="summary-heading">
-          {isReady ? "You're ready to submit" : `${issueCount} ${issueText} to fix`}
+          {isReady ? ui.summaryReady : ui.summaryFailedRules(issueCount)}
         </h2>
         <p className="summary-copy">
           {isReady && review > 0
-            ? `${review} optional ${review === 1 ? "item" : "items"} to review.`
-            : `APA Coach checked ${report.summary.totalChecks} items in the pasted text.`}
+            ? ui.summaryToReview(review)
+            : ui.summaryRulesChecked(report.summary.totalChecks)}
         </p>
         <button
           className="print-report-btn"
           type="button"
           onClick={() => {
             const orig = document.title;
-            document.title = "APACoach-report";
+            document.title = ui.pdfFileName;
             window.addEventListener("afterprint", () => { document.title = orig; }, { once: true });
             window.print();
           }}
         >
-          Print / Save as PDF
+          {ui.saveAsPdf}
         </button>
       </div>
-      <dl className="summary-grid" aria-label="Check totals">
-        <SummaryCell label="Failed" links={failLinks} colorClass="fail" />
-        <SummaryCell label="Review" links={reviewLinks} colorClass="review" />
-        <SummaryCell label="Passed" links={passLinks} colorClass="pass" />
+      <dl className="summary-grid" aria-label={ui.summaryTotalsLabel}>
+        <SummaryCell label={ui.groups.fail.heading} links={failLinks} colorClass="fail" />
+        <SummaryCell label={ui.groups.review.heading} links={reviewLinks} colorClass="review" />
+        <SummaryCell label={ui.groups.pass.heading} links={passLinks} colorClass="pass" />
       </dl>
     </section>
   );
@@ -210,11 +174,67 @@ function Summary({ report, checks }) {
 
 const ITEMS_PREVIEW_COUNT = 5;
 
+// A how-to-fix step shown as a note below the steps. "Note:" covers how-to-fix
+// text that its Rule port ticket has not translated yet.
+function isFixNote(step) {
+  return /^(Hinweis|Note):/.test(step);
+}
+
+// Renders the inline marks of a string-table example line:
+// *kursiv*, [[Zitation]], [[!markierte Zitation]], ==markierter Text==.
+function renderExampleText(text) {
+  const parts = text.split(/(\*[^*]+\*|\[\[!?[^\]]+\]\]|==[^=]+==)/);
+  return parts.map((part, i) => {
+    if (/^\*[^*]+\*$/.test(part)) return <em key={i}>{part.slice(1, -1)}</em>;
+    if (part.startsWith("[[!")) return <span key={i} className="citation-inline citation-inline--highlighted">{part.slice(3, -2)}</span>;
+    if (part.startsWith("[[")) return <span key={i} className="citation-inline">{part.slice(2, -2)}</span>;
+    if (/^==[^=]+==$/.test(part)) return <span key={i} className="citation-ref-entry--highlighted">{part.slice(2, -2)}</span>;
+    return part;
+  });
+}
+
+const EXAMPLE_LINE_CLASS = {
+  body: "citation-body-text",
+  ref: "citation-ref-entry",
+};
+
+function ExampleLine({ line }) {
+  if (line.kind === "divider") return <div className="citation-divider" />;
+  if (line.kind === "missing") return <p className="citation-ref-missing">{line.text}</p>;
+  const base = EXAMPLE_LINE_CLASS[line.kind];
+  const className = line.highlighted ? `${base} ${base}--highlighted` : base;
+  return <p className={className}>{renderExampleText(line.text)}</p>;
+}
+
+function ExampleColumn({ side, variant }) {
+  return (
+    <div className="citation-example-col">
+      <span className={`citation-example-tag citation-example-tag--${variant}`}>{side.tag}</span>
+      <div className="citation-example-page">
+        {side.lines.map((line, i) => <ExampleLine key={i} line={line} />)}
+      </div>
+    </div>
+  );
+}
+
+function RuleExample({ example }) {
+  return (
+    <div className="citation-example">
+      <p className="citation-example-label">{example.label}</p>
+      <div className="citation-example-demo">
+        <ExampleColumn side={example.wrong} variant="wrong" />
+        <ExampleColumn side={example.right} variant="right" />
+      </div>
+    </div>
+  );
+}
+
 function CheckCard({ check, issueNumber }) {
   const fixId = useId();
   const itemsId = useId();
   const [open, setOpen] = useState(false);
   const [itemsOpen, setItemsOpen] = useState(false);
+  const text = ruleText(check.id);
   const hasFixes = check.howToFix && check.howToFix.length > 0;
   const hasResources = check.resources && check.resources.length > 0;
   const allItems = check.missingItems || [];
@@ -224,13 +244,13 @@ function CheckCard({ check, issueNumber }) {
   return (
     <article className={`check-card ${check.status}`}>
       <div className="check-header">
-        <span className="status-badge">{check.status}</span>
+        <span className="status-badge">{ui.statusLabel[check.status] ?? check.status}</span>
         {issueNumber ? (
-          <span className="issue-number" title={`${issueNumber.category} issue ${issueNumber.number}`}>
+          <span className="issue-number" title={ui.issueNumberTitle(issueNumber.category, issueNumber.number)}>
             {issueNumber.category} &middot; {issueNumber.number}
           </span>
         ) : null}
-        <h3>{check.rule}</h3>
+        <h3>{text.name}</h3>
       </div>
       <p className="found">{check.foundText || check.found}</p>
       <p className="expected">{check.expectedText || check.expected}</p>
@@ -247,129 +267,7 @@ function CheckCard({ check, issueNumber }) {
       ) : null}
       {hasFixes ? (
         <div className="fixes">
-          {check.rule === "Reference title capitalization" ? (
-            <div className="citation-example">
-              <p className="citation-example-label">Reference titles use sentence case — only the first word, the first word after a colon, and proper nouns are capitalized:</p>
-              <div className="citation-example-demo">
-                <div className="citation-example-col">
-                  <span className="citation-example-tag citation-example-tag--wrong">✗ Wrong (Title Case)</span>
-                  <div className="citation-example-page">
-                    <p className="citation-body-text">Smith, J. A. (2023). <em>The Effects of Social Media on Student Academic Performance.</em> Publisher.</p>
-                  </div>
-                </div>
-                <div className="citation-example-col">
-                  <span className="citation-example-tag citation-example-tag--right">✓ Correct (sentence case)</span>
-                  <div className="citation-example-page">
-                    <p className="citation-body-text">Smith, J. A. (2023). <em>The effects of social media on student academic performance.</em> Publisher.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
-          {check.rule === "In-text citations" ? (
-            <div className="citation-example">
-              <p className="citation-example-label">Cite every source you use in the body of your paper:</p>
-              <div className="citation-example-demo">
-                <div className="citation-example-col">
-                  <span className="citation-example-tag citation-example-tag--wrong">✗ No citation</span>
-                  <div className="citation-example-page">
-                    <p className="citation-body-text citation-body-text--highlighted">Research shows that sleep deprivation significantly impairs cognitive performance.</p>
-                  </div>
-                </div>
-                <div className="citation-example-col">
-                  <span className="citation-example-tag citation-example-tag--right">✓ Citation added</span>
-                  <div className="citation-example-page">
-                    <p className="citation-body-text">Research shows that sleep deprivation significantly impairs cognitive performance <span className="citation-inline">(Walker, 2017)</span>.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
-          {check.rule === "Uncited references" ? (
-            <div className="citation-example">
-              <p className="citation-example-label">Each reference needs a matching in-text citation:</p>
-              <div className="citation-example-demo">
-                <div className="citation-example-col">
-                  <span className="citation-example-tag citation-example-tag--wrong">✗ Missing citation</span>
-                  <div className="citation-example-page">
-                    <p className="citation-body-text">The experiment showed significant effects on memory retention and recall ability.</p>
-                    <div className="citation-divider" />
-                    <p className="citation-ref-entry citation-ref-entry--highlighted">Smith, J. A. (2023). <em>Memory and cognition.</em> Publisher.</p>
-                  </div>
-                </div>
-                <div className="citation-example-col">
-                  <span className="citation-example-tag citation-example-tag--right">✓ Citation present</span>
-                  <div className="citation-example-page">
-                    <p className="citation-body-text">The experiment showed significant effects on memory retention and recall ability <span className="citation-inline">(Smith, 2023)</span>.</p>
-                    <div className="citation-divider" />
-                    <p className="citation-ref-entry">Smith, J. A. (2023). <em>Memory and cognition.</em> Publisher.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
-          {check.rule === "Unmatched citations" ? (
-            <div className="citation-example">
-              <p className="citation-example-label">Each in-text citation needs a matching reference entry:</p>
-              <div className="citation-example-demo">
-                <div className="citation-example-col">
-                  <span className="citation-example-tag citation-example-tag--wrong">✗ No reference</span>
-                  <div className="citation-example-page">
-                    <p className="citation-body-text">Research suggests this is common <span className="citation-inline citation-inline--highlighted">(Jones, 2022)</span>.</p>
-                    <div className="citation-divider" />
-                    <p className="citation-ref-entry">Smith, J. A. (2023). <em>Memory and cognition.</em> Publisher.</p>
-                    <p className="citation-ref-missing">Jones (2022) — not found</p>
-                  </div>
-                </div>
-                <div className="citation-example-col">
-                  <span className="citation-example-tag citation-example-tag--right">✓ Reference present</span>
-                  <div className="citation-example-page">
-                    <p className="citation-body-text">Research suggests this is common <span className="citation-inline">(Jones, 2022)</span>.</p>
-                    <div className="citation-divider" />
-                    <p className="citation-ref-entry">Jones, B. C. (2022). Article title. <em>Journal, 5</em>(1), 10–20.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
-          {check.rule === "Reference short link" ? (
-            <div className="citation-example">
-              <p className="citation-example-label">The URL must link to the specific article, not the website homepage:</p>
-              <div className="citation-example-demo">
-                <div className="citation-example-col">
-                  <span className="citation-example-tag citation-example-tag--wrong">✗ Domain only</span>
-                  <div className="citation-example-page">
-                    <p className="citation-ref-entry">Intel. (2023). <em>Thermal design in modern processors.</em> <span className="citation-ref-entry--highlighted">https://www.intel.com</span></p>
-                  </div>
-                </div>
-                <div className="citation-example-col">
-                  <span className="citation-example-tag citation-example-tag--right">✓ Full article URL</span>
-                  <div className="citation-example-page">
-                    <p className="citation-ref-entry">Intel. (2023). <em>Thermal design in modern processors.</em> https://www.intel.com/gaming/cpu-cooler.html</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
-          {check.rule === "Reference DOI/URL" ? (
-            <div className="citation-example">
-              <p className="citation-example-label">Each reference should include a DOI or URL:</p>
-              <div className="citation-example-demo">
-                <div className="citation-example-col">
-                  <span className="citation-example-tag citation-example-tag--wrong">✗ No DOI/URL</span>
-                  <div className="citation-example-page">
-                    <p className="citation-ref-entry citation-ref-entry--highlighted">Smith, J. A. (2023). <em>Book title.</em> Publisher.</p>
-                  </div>
-                </div>
-                <div className="citation-example-col">
-                  <span className="citation-example-tag citation-example-tag--right">✓ DOI included</span>
-                  <div className="citation-example-page">
-                    <p className="citation-ref-entry">Smith, J. A. (2023). <em>Book title.</em> Publisher. https://doi.org/10.xxxx/xxxxx</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
+          {text.example ? <RuleExample example={text.example} /> : null}
           {allItems.length > 0 ? (
             <div className="missing-items">
               <p className="missing-items-label">{check.missingItemsLabel}</p>
@@ -386,7 +284,7 @@ function CheckCard({ check, issueNumber }) {
                   aria-controls={itemsId}
                   onClick={() => setItemsOpen((v) => !v)}
                 >
-                  {itemsOpen ? "Show fewer" : `Show all ${allItems.length}`}
+                  {itemsOpen ? ui.showFewerItems : ui.showAllItems(allItems.length)}
                 </button>
               ) : null}
             </div>
@@ -398,20 +296,20 @@ function CheckCard({ check, issueNumber }) {
             aria-controls={fixId}
             onClick={() => setOpen((value) => !value)}
           >
-            {open ? "Hide how to fix" : "Show how to fix"}
+            {open ? ui.hideHowToFix : ui.showHowToFix}
           </button>
           <div id={fixId} hidden={!open}>
             <ol>
-              {check.howToFix.filter((s) => !s.startsWith("Note:")).map((step) => (
+              {check.howToFix.filter((s) => !isFixNote(s)).map((step) => (
                 <li key={step}>{step}</li>
               ))}
             </ol>
-            {check.howToFix.filter((s) => s.startsWith("Note:")).map((note) => (
+            {check.howToFix.filter(isFixNote).map((note) => (
               <p key={note} className="fix-note"><em>{note}</em></p>
             ))}
             {hasResources ? (
               <div className="check-resources">
-                <h4>Additional help</h4>
+                <h4>{ui.moreHelp}</h4>
                 <ul>
                   {check.resources.map((resource) => (
                     <li key={resource.url}>
@@ -430,7 +328,96 @@ function CheckCard({ check, issueNumber }) {
   );
 }
 
-function Report({ report }) {
+// Cuts the Pasted text at every Finding boundary. Each segment lists the
+// Findings that cover it, so overlapping Findings of different Rules stay
+// clickable.
+function segmentText(text, findings) {
+  const bounds = new Set([0, text.length]);
+  for (const finding of findings) {
+    bounds.add(finding.start);
+    bounds.add(finding.end);
+  }
+  const sorted = [...bounds].filter((b) => b >= 0 && b <= text.length).sort((a, b) => a - b);
+  const segments = [];
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const start = sorted[i];
+    const end = sorted[i + 1];
+    const covering = findings.filter((f) => f.start <= start && f.end >= end);
+    segments.push({ start, end, findings: covering });
+  }
+  return segments;
+}
+
+function FindingDetails({ findings, onClose }) {
+  return (
+    <div className="finding-details" role="region" aria-live="polite" aria-label={ui.annotatedViewHeading}>
+      {findings.map((finding) => (
+        <article key={`${finding.ruleId}-${finding.start}-${finding.end}`} className="finding-detail">
+          <h3>{ruleText(finding.ruleId).name}</h3>
+          <p className="finding-text"><mark>{finding.text}</mark></p>
+          <p>{finding.message}</p>
+          <p><strong>{ui.findingHowToFixLabel}</strong> {finding.howToFix}</p>
+          {finding.example ? (
+            <p><strong>{ui.findingExampleLabel}</strong> <span className="finding-example">{finding.example}</span></p>
+          ) : null}
+        </article>
+      ))}
+      <button className="fix-toggle" type="button" onClick={onClose}>{ui.closeFinding}</button>
+    </div>
+  );
+}
+
+// The Annotated view: the read-only Pasted text with every Finding highlighted.
+function AnnotatedView({ text, findings }) {
+  const [selected, setSelected] = useState([]);
+  const segments = useMemo(() => segmentText(text, findings), [text, findings]);
+
+  return (
+    <section className="annotated-view" aria-labelledby="annotated-heading">
+      <h2 id="annotated-heading">{ui.annotatedViewHeading}</h2>
+      <p className="annotated-hint">{ui.annotatedViewHint(findings.length)}</p>
+      <div className="annotated-text">
+        {segments.map((segment) => {
+          const part = text.slice(segment.start, segment.end);
+          if (segment.findings.length === 0) return <React.Fragment key={segment.start}>{part}</React.Fragment>;
+          const isActive = segment.findings.some((f) => selected.includes(f));
+          return (
+            <mark
+              key={segment.start}
+              className={isActive ? "finding-mark finding-mark--active" : "finding-mark"}
+              role="button"
+              tabIndex={0}
+              aria-pressed={isActive}
+              data-start={segment.start}
+              data-end={segment.end}
+              onClick={() => setSelected(segment.findings)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  setSelected(segment.findings);
+                }
+              }}
+            >
+              {part}
+            </mark>
+          );
+        })}
+      </div>
+      {selected.length > 0 ? <FindingDetails findings={selected} onClose={() => setSelected([])} /> : null}
+    </section>
+  );
+}
+
+function ResultsToolbar({ isAnalyzing, onEdit, onRecheck }) {
+  return (
+    <div className="results-toolbar">
+      <button className="check-button" type="button" onClick={onEdit}>{ui.editText}</button>
+      <button className="check-button" type="button" onClick={onRecheck} disabled={isAnalyzing}>{ui.recheck}</button>
+    </div>
+  );
+}
+
+function Report({ report, toolbar }) {
   const issueNumbers = useMemo(() => computeIssueNumbers(report.checks), [report]);
   const sortedChecks = useMemo(() => sortChecks(report.checks), [report]);
   const failChecks = sortedChecks.filter((c) => c.status === "fail");
@@ -439,61 +426,95 @@ function Report({ report }) {
   const passChecks = sortedChecks.filter((c) => c.status === "pass");
   const skippedChecks = sortedChecks.filter((c) => c.status === "skipped");
 
-  const printDate = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+  const printDate = new Date().toLocaleDateString(ui.dateLocale, { year: "numeric", month: "long", day: "numeric" });
 
   return (
     <main className="report" aria-live="polite">
       <div className="print-report-header" aria-hidden="true">
-        <p className="print-report-title">APA Formatting Report</p>
-        <p className="print-report-meta">Checked {printDate} &mdash; APA Coach v{APP_INFO.version}</p>
+        <p className="print-report-title">{ui.reportTitle}</p>
+        <p className="print-report-meta">{ui.reportMeta(printDate, APP_INFO.version)}</p>
       </div>
+      <p className="formatting-note" role="note">{ui.formattingNotChecked}</p>
+      {toolbar}
       <Summary report={report} checks={report.checks} />
-      <section className="checks" aria-label="APA checks">
-        {failChecks.length > 0 && (
-          <section id="fail-section" className="check-group" aria-labelledby="fail-heading">
-            <h3 id="fail-heading" className="check-group-heading">Failed</h3>
-            <p className="fail-intro">These items should be corrected before you submit your paper.</p>
-            <CheckList checks={failChecks} status="fail" issueNumbers={issueNumbers} />
-          </section>
-        )}
-        {warnChecks.length > 0 && (
-          <section id="warn-section" className="check-group" aria-labelledby="warn-heading">
-            <h3 id="warn-heading" className="check-group-heading">Warnings</h3>
-            <p className="warn-intro">These items may indicate a problem. Open each link and confirm it leads to the source you intended.</p>
-            <CheckList checks={warnChecks} status="warn" issueNumbers={issueNumbers} />
-          </section>
-        )}
-        {reviewChecks.length > 0 && (
-          <section id="review-section" className="check-group" aria-labelledby="review-heading">
-            <h3 id="review-heading" className="check-group-heading">Review</h3>
-            <p className="review-intro">
-              These items may not require changes, but are worth double-checking.
-            </p>
-            <CheckList checks={reviewChecks} status="review" />
-          </section>
-        )}
-        {passChecks.length > 0 && (
-          <section id="pass-section" className="check-group" aria-labelledby="pass-heading">
-            <h3 id="pass-heading" className="check-group-heading">Passed</h3>
-            <p className="pass-intro">These items meet APA expectations.</p>
-            <CheckList checks={passChecks} status="pass" />
-            <a href="#top" className="back-to-top">↑ Back to top</a>
-          </section>
-        )}
-        {skippedChecks.length > 0 && (
-          <section id="skipped-section" className="check-group" aria-labelledby="skipped-heading">
-            <h3 id="skipped-heading" className="check-group-heading">Not checked (Offline)</h3>
-            <CheckList checks={skippedChecks} status="skipped" />
-            <a href="#top" className="back-to-top">↑ Back to top</a>
-          </section>
-        )}
-      </section>
+      <div className="results-layout">
+        <AnnotatedView text={report.text} findings={report.findings} />
+        <section className="checks" aria-label={ui.rulesLabel}>
+          {failChecks.length > 0 && (
+            <section id="fail-section" className="check-group" aria-labelledby="fail-heading">
+              <h3 id="fail-heading" className="check-group-heading">{ui.groups.fail.heading}</h3>
+              <p className="fail-intro">{ui.groups.fail.intro}</p>
+              <CheckList checks={failChecks} status="fail" issueNumbers={issueNumbers} />
+            </section>
+          )}
+          {warnChecks.length > 0 && (
+            <section id="warn-section" className="check-group" aria-labelledby="warn-heading">
+              <h3 id="warn-heading" className="check-group-heading">{ui.groups.warn.heading}</h3>
+              <p className="warn-intro">{ui.groups.warn.intro}</p>
+              <CheckList checks={warnChecks} status="warn" issueNumbers={issueNumbers} />
+            </section>
+          )}
+          {reviewChecks.length > 0 && (
+            <section id="review-section" className="check-group" aria-labelledby="review-heading">
+              <h3 id="review-heading" className="check-group-heading">{ui.groups.review.heading}</h3>
+              <p className="review-intro">{ui.groups.review.intro}</p>
+              <CheckList checks={reviewChecks} status="review" />
+            </section>
+          )}
+          {passChecks.length > 0 && (
+            <section id="pass-section" className="check-group" aria-labelledby="pass-heading">
+              <h3 id="pass-heading" className="check-group-heading">{ui.groups.pass.heading}</h3>
+              <p className="pass-intro">{ui.groups.pass.intro}</p>
+              <CheckList checks={passChecks} status="pass" />
+              <a href="#top" className="back-to-top">{ui.backToTopArrow}</a>
+            </section>
+          )}
+          {skippedChecks.length > 0 && (
+            <section id="skipped-section" className="check-group" aria-labelledby="skipped-heading">
+              <h3 id="skipped-heading" className="check-group-heading">{ui.groups.skipped.heading}</h3>
+              <CheckList checks={skippedChecks} status="skipped" />
+              <a href="#top" className="back-to-top">{ui.backToTopArrow}</a>
+            </section>
+          )}
+        </section>
+      </div>
     </main>
   );
 }
 
-function PasteBox({ text, isAnalyzing, onTextChange, onCheck }) {
+const LIST_MODE_OPTIONS = [
+  { value: "body", label: ui.listModeBody },
+  { value: "referenceList", label: ui.listModeReferenceList },
+];
+
+// Shown only when the Pasted text has no Reference list heading
+// („Literaturverzeichnis", „Literatur" or „Referenzen").
+function ListModeChoice({ listMode, onListModeChange }) {
+  return (
+    <fieldset className="list-mode-choice">
+      <legend>{ui.listModeLegend}</legend>
+      {LIST_MODE_OPTIONS.map((option) => (
+        <label key={option.value} className="list-mode-option">
+          <input
+            type="radio"
+            name="list-mode"
+            value={option.value}
+            checked={listMode === option.value}
+            onChange={() => onListModeChange(option.value)}
+          />
+          {option.label}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function PasteBox({ text, listMode, isAnalyzing, onTextChange, onListModeChange, onCheck }) {
   const inputId = useId();
+  const showListModeChoice = useMemo(
+    () => text.trim().length > 0 && !hasReferenceListHeading(text),
+    [text],
+  );
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -502,17 +523,18 @@ function PasteBox({ text, isAnalyzing, onTextChange, onCheck }) {
 
   return (
     <form className="paste-box" onSubmit={handleSubmit}>
-      <label className="paste-label" htmlFor={inputId}>Pasted text</label>
+      <label className="paste-label" htmlFor={inputId}>{ui.pasteLabel}</label>
       <textarea
         id={inputId}
         className="paste-input"
         value={text}
         onChange={(event) => onTextChange(event.target.value)}
-        placeholder="Paste your text or reference list here."
+        placeholder={ui.pastePlaceholder}
         spellCheck={false}
       />
+      {showListModeChoice ? <ListModeChoice listMode={listMode} onListModeChange={onListModeChange} /> : null}
       <button className="check-button" type="submit" disabled={isAnalyzing || text.trim().length === 0}>
-        Prüfen
+        {ui.checkButton}
       </button>
     </form>
   );
@@ -520,31 +542,32 @@ function PasteBox({ text, isAnalyzing, onTextChange, onCheck }) {
 
 function AppInfoCard() {
   return (
-    <aside className="app-info-card" aria-label="Application information">
+    <aside className="app-info-card" aria-label={ui.appInfoLabel}>
       <div className="beta-notice" role="note">
-        APA Coach is in active development. Checks may miss issues or flag things incorrectly. Always review your paper manually before submitting.
+        {ui.betaNotice}
       </div>
       <dl className="app-info-list">
         <div>
-          <dt>Version</dt>
+          <dt>{ui.versionLabel}</dt>
           <dd>{APP_INFO.version}</dd>
         </div>
         <div>
-          <dt>Last updated</dt>
+          <dt>{ui.lastUpdatedLabel}</dt>
           <dd>{APP_INFO.lastUpdated}</dd>
         </div>
       </dl>
       <p>
-        This project is actively maintained on{" "}
-        <a href="https://github.com/PatrickFrankAIU/APA-Coach" target="_blank" rel="noreferrer">GitHub</a>.
+        {ui.maintainedOnBefore}
+        <a href="https://github.com/PatrickFrankAIU/APA-Coach" target="_blank" rel="noreferrer">{ui.maintainedOnLink}</a>
+        {ui.maintainedOnAfter}
       </p>
       <p>
-        Please report any problems to{" "}
+        {ui.reportProblemsTo}
         <a href={`mailto:${APP_INFO.supportEmail}`}>{APP_INFO.supportEmail}</a>
       </p>
-      <p><em>If you report a problem, please attach a copy of your paper so I can see the issue myself. Thanks!</em></p>
+      <p><em>{ui.reportProblemsHint}</em></p>
       <div className="app-resources">
-        <h2>Useful resources</h2>
+        <h2>{ui.resourcesHeading}</h2>
         <ul>
           {APP_INFO.resources.map((resource) => (
             <li key={resource.url}>
@@ -561,43 +584,65 @@ function AppInfoCard() {
 
 function App() {
   const [text, setText] = useState("");
+  const [listMode, setListMode] = useState(undefined);
+  const [screen, setScreen] = useState("paste");
   const [report, setReport] = useState(null);
   const [error, setError] = useState("");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [analyzePhase, setAnalyzePhase] = useState("Checking…");
+  const [analyzePhase, setAnalyzePhase] = useState(ui.checking);
   const analysisToken = useRef(0);
 
+  // Runs the Check on the current text and shows the results screen. Used by
+  // „Prüfen“ on the paste screen and by „Erneut prüfen“ on the results screen.
   async function checkPastedText() {
     const token = ++analysisToken.current;
-    setReport(null);
+    setScreen("results");
     setError("");
     try {
       setIsAnalyzing(true);
-      setAnalyzePhase("Checking…");
-      const result = await analyzePastedText(text, (phase) => setAnalyzePhase(phase));
+      setAnalyzePhase(ui.checking);
+      const result = await analyzePastedText(text, listMode, (phase) => setAnalyzePhase(phase));
       if (token !== analysisToken.current) return;
       setReport(result);
     } catch (analysisError) {
       if (token !== analysisToken.current) return;
-      setError(analysisError.message || "APA Coach could not check this text.");
+      setError(analysisError.message || ui.checkFailed);
     } finally {
       if (token === analysisToken.current) setIsAnalyzing(false);
     }
   }
+
+  // „Text bearbeiten“: back to the paste box, with the text kept.
+  function editText() {
+    analysisToken.current += 1;
+    setIsAnalyzing(false);
+    setScreen("paste");
+    setReport(null);
+    setError("");
+  }
+
+  const onResultsScreen = screen === "results";
 
   return (
     <div id="top" className="app-shell">
       <header className="app-header">
         <div>
           <div className="brand-block">
-            <img className="brand-logo" src={apaCoachLogoUrl} alt="APA Coach" />
+            <img className="brand-logo" src={apaCoachLogoUrl} alt={ui.logoAlt} />
           </div>
-          <h1>Check APA 7 citations and references</h1>
-          <p>
-            Paste text copied from Word: a passage, a whole paper or just the reference list. Your text stays on this computer.
-          </p>
+          <h1>{ui.heading}</h1>
+          <p>{ui.intro}</p>
         </div>
-        <PasteBox text={text} isAnalyzing={isAnalyzing} onTextChange={setText} onCheck={checkPastedText} />
+        {onResultsScreen ? null : (
+          <PasteBox
+            text={text}
+            listMode={listMode}
+            isAnalyzing={isAnalyzing}
+            onTextChange={setText}
+            onListModeChange={setListMode}
+            onCheck={checkPastedText}
+          />
+        )}
       </header>
 
       {!report ? <AppInfoCard /> : null}
@@ -607,11 +652,20 @@ function App() {
           {error}
         </p>
       ) : null}
-      {report ? <Report report={report} /> : null}
+      {onResultsScreen && !report && !isAnalyzing ? (
+        <ResultsToolbar isAnalyzing={isAnalyzing} onEdit={editText} onRecheck={checkPastedText} />
+      ) : null}
+      {onResultsScreen && report ? (
+        <Report
+          key={report.generatedAt}
+          report={report}
+          toolbar={<ResultsToolbar isAnalyzing={isAnalyzing} onEdit={editText} onRecheck={checkPastedText} />}
+        />
+      ) : null}
       {report ? <AppInfoCard /> : null}
       <footer className="app-footer">
-        <p>APA Coach &copy; 2026 Patrick Frank</p>
-        <p>GPL-3.0 Licensed</p>
+        <p>{ui.footerCopyright}</p>
+        <p>{ui.footerLicense}</p>
         <AboutBox version={APP_INFO.version} />
       </footer>
     </div>

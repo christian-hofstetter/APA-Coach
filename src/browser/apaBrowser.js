@@ -1,15 +1,18 @@
 import { check } from "../check.js";
+export { hasReferenceListHeading } from "../check.js";
 import { verifyReferenceLinks } from "../checks/verifyReferenceLinks.js";
+import { ui } from "../strings/de.js";
 
 function makeOfflineSkippedCheck() {
+  const text = ui.offlineLinkCheck;
   return {
-    rule: "Reference link verification",
+    id: "reference-link-verification",
     status: "skipped",
     passed: false,
-    expected: "Each DOI should resolve to the source it claims to cite. Each URL should load and lead to the cited page.",
-    expectedText: "Each DOI should resolve to the source it claims to cite. Each URL should load and lead to the cited page.",
-    foundText: "No internet connection — reference links were not checked. Your formatting results above are complete.",
-    found: "Skipped (offline)",
+    expected: text.expected,
+    expectedText: text.expected,
+    foundText: text.foundText,
+    found: text.found,
     applicable: 0,
     checked: 0,
     matched: 0,
@@ -24,14 +27,16 @@ function makeOfflineSkippedCheck() {
 
 // Runs the Check on the Pasted text, then (until ticket #14 moves link lookups
 // behind their own button) verifies reference links in the browser.
-export async function analyzePastedText(text, onProgress) {
-  const { rules, referenceGroups } = check(text);
+// listMode ("body" | "referenceList") is the student's choice for Pasted text
+// without a Reference list heading.
+export async function analyzePastedText(text, listMode, onProgress) {
+  const { rules, findings, referenceGroups } = check(text, listMode);
   const checks = [...rules];
 
   if (!navigator.onLine) {
     checks.push(makeOfflineSkippedCheck());
   } else {
-    onProgress?.("Verifying references…");
+    onProgress?.(ui.verifyingLinks);
     const offlineController = new AbortController();
     const handleOffline = () => offlineController.abort();
     window.addEventListener("offline", handleOffline, { once: true });
@@ -52,6 +57,8 @@ export async function analyzePastedText(text, onProgress) {
 
   return {
     generatedAt: new Date().toISOString(),
+    text,
+    findings,
     checks,
     summary: {
       totalChecks: checks.length,

@@ -1,13 +1,13 @@
 ## APA Coach für Windows
 
-Laden Sie **APA-Coach.exe** herunter und starten Sie die Datei per Doppelklick. Eine Installation ist nicht nötig.
+Lade **APA-Coach.exe** herunter und starte die Datei per Doppelklick. Eine Installation ist nicht nötig.
 
 ### Warnung „Der Computer wurde durch Windows geschützt“
 
-Die Datei ist nicht digital signiert. Beim ersten Start zeigt Windows deshalb möglicherweise die SmartScreen-Warnung „Der Computer wurde durch Windows geschützt“. So starten Sie die App trotzdem:
+Die Datei ist nicht digital signiert. Beim ersten Start zeigt Windows deshalb möglicherweise die SmartScreen-Warnung „Der Computer wurde durch Windows geschützt“. So startest du die App trotzdem:
 
-1. Klicken Sie auf **Weitere Informationen**.
-2. Klicken Sie auf **Trotzdem ausführen**.
+1. Klicke auf **Weitere Informationen**.
+2. Klicke auf **Trotzdem ausführen**.
 
 Danach startet die App ohne diese Warnung.
 
@@ -17,6 +17,6 @@ Danach startet die App ohne diese Warnung.
 
 ### Datenschutz
 
-Ihr Text wird nur auf Ihrem Computer geprüft und nirgendwohin gesendet. Die Prüfung funktioniert auch ohne Internetverbindung.
+Dein Text wird nur auf deinem Computer geprüft und nirgendwohin gesendet. Die Prüfung funktioniert auch ohne Internetverbindung.
 
 Lizenz: GPL-3.0. Basiert auf [PatrickFrankAIU/APA-Coach](https://github.com/PatrickFrankAIU/APA-Coach).

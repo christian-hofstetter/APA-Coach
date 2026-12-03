@@ -16,7 +16,7 @@ Every check is a plain function that receives the `extracted` object (see below)
 
 ```js
 function checkMyNewRule(extracted) {
-  const rule = "My new rule";  // must match the label shown in the UI
+  const id = "my-new-rule";  // stable Rule id: kebab-case, never changes once released
   const expected = "APA expects ...";
 
   // Your logic here. Use extracted.paragraphs.
@@ -24,7 +24,7 @@ function checkMyNewRule(extracted) {
   const status = failed ? "fail" : "pass";
 
   return {
-    rule,
+    id,
     status,                       // "pass" | "fail" | "review"
     passed: status === "pass",
     expected,
@@ -54,9 +54,24 @@ function checkMyNewRule(extracted) {
 
 For checks that iterate over paragraphs, use the helper `getParagraphsByRole(extracted, role)` (roles: `"body"`, `"heading"`, `"blank"`). Use `finishCheck(...)` to build the return value — it computes `status`, `matched`, etc. automatically from your `failures` and `unknowns` arrays. Look at `checkReferenceYear` or `checkReferenceDOIFormat` for a worked example.
 
-### 2. Add how-to-fix steps in `getHowToFix`
+### 2. Add the Rule's text to the German string table
 
-If your check can fail, add a branch to the `getHowToFix(rule)` function that returns an array of step-by-step fix instructions. Match on the same `rule` string you used in step 1.
+All user-facing text lives in `src/strings/de.js`. Add an entry under `rules` keyed by the Rule id from step 1, with its German `name` (the card title), its `category` (`"citations"`, `"references"` or `"other"`), its `howToFix` steps and, optionally, a wrong/right `example`. The comment at the top of that file explains each field. `getHowToFix(id)` reads the steps from there. Never compare against a Rule's display name: code and tests use the id.
+
+### 2a. Report Findings with positions
+
+A failing Rule should say *where* in the Pasted text the problem is, so the Annotated view can highlight it. Return a `findings` array on the Rule result (Rules without one get `[]`). Build each Finding with `findingInParagraph` from `src/checks/findings.js`:
+
+```js
+const { findingInParagraph } = require("./findings");
+
+for (const match of paragraph.text.matchAll(MY_RE)) {
+  findings.push(findingInParagraph(id, "my-kind", paragraph, match.index, match[0].length));
+}
+return { ...finishCheck(/* ... */), findings };
+```
+
+`index`/`length` locate the span inside `paragraph.text`; the helper adds `paragraph.start`, so the Finding's `start`/`end` are offsets into the Pasted text (end exclusive). Use the original paragraphs from `extracted.paragraphs` (not merged Reference entries, whose text is joined and no longer maps onto the Pasted text). A Finding is `{ ruleId, kind, start, end, text, message, howToFix, example }`. Its German `message`, `howToFix` and corrected `example` come from the string table entry `rules[id].findings[kind]` (see the comment at the top of `src/strings/de.js`); each may be a function of the flagged text. `check()` also returns all Findings in text order as `CheckResult.findings`. Tests assert exact `start`/`end` through `check()` (see `test/findings.test.js`). `unconverted-markup` is the worked example.
 
 ### 3. Register the check in `checkApaFormatting`
 
