@@ -58,6 +58,17 @@ input {
   text-align: center;
 }
 
+.formatting-note {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  background: #1e2a38;
+  border: 1px solid #3a5878;
+  border-radius: 6px;
+  color: #cfe0f2;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
 .beta-notice strong {
   font-weight: 800;
   letter-spacing: 0.03em;
@@ -223,6 +234,29 @@ h1 {
 .paste-input:focus-visible {
   border-color: #93c5fd;
   outline: none;
+}
+
+.list-mode-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0;
+  padding: 10px 12px;
+  color: #f3f4f6;
+  border: 1px solid #4a5a68;
+  border-radius: 6px;
+}
+
+.list-mode-choice legend {
+  padding: 0 4px;
+  color: #b4bfcc;
+}
+
+.list-mode-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
 }
 
 .check-button {

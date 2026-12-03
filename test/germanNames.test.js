@@ -6,14 +6,14 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { check } = require("../src/check");
 
-function ruleResult(text, name) {
-  const result = check(text).rules.find((rule) => rule.rule === name);
-  assert.ok(result, `Rule ${name} missing from the CheckResult`);
+function ruleResult(text, id) {
+  const result = check(text).rules.find((rule) => rule.id === id);
+  assert.ok(result, `Rule ${id} missing from the CheckResult`);
   return result;
 }
 
 function pasted(body, references) {
-  return ["Titel", body, "References", ...references].join("\n");
+  return ["Titel", body, "Literaturverzeichnis", ...references].join("\n");
 }
 
 const UNRELATED_REFERENCE = "Smith, A. (2001). Unrelated work. Journal of Things, 1(2), 3-4. https://doi.org/10.1000/abc";
@@ -32,7 +32,7 @@ const NARRATIVE_CITATIONS = [
 
 test("narrative citations of umlaut and particle names are recognised as citations", () => {
   for (const [body, name] of NARRATIVE_CITATIONS) {
-    const unmatched = ruleResult(pasted(body, [UNRELATED_REFERENCE]), "Unmatched citations");
+    const unmatched = ruleResult(pasted(body, [UNRELATED_REFERENCE]), "unmatched-citations");
     assert.equal(unmatched.status, "fail", body);
     assert.ok(
       unmatched.details.some((detail) => detail.includes(`"${name}"`)),
@@ -44,31 +44,31 @@ test("narrative citations of umlaut and particle names are recognised as citatio
 test("narrative citations of umlaut and particle names match their Reference entries", () => {
   const body = NARRATIVE_CITATIONS.map(([sentence]) => sentence).join(" ");
   const text = pasted(body, GERMAN_REFERENCES);
-  assert.deepEqual(ruleResult(text, "Unmatched citations").details, []);
-  assert.deepEqual(ruleResult(text, "Uncited references").details, []);
+  assert.deepEqual(ruleResult(text, "unmatched-citations").details, []);
+  assert.deepEqual(ruleResult(text, "uncited-references").details, []);
 });
 
 test("parenthetical citations with „und“ and particles match their Reference entries", () => {
   const text = pasted("Das ist belegt (Müller und Schäfer, 2020; Özdemir, 2019; von Goethe, 1810).", GERMAN_REFERENCES);
-  assert.deepEqual(ruleResult(text, "Unmatched citations").details, []);
-  assert.deepEqual(ruleResult(text, "Uncited references").details, []);
+  assert.deepEqual(ruleResult(text, "unmatched-citations").details, []);
+  assert.deepEqual(ruleResult(text, "uncited-references").details, []);
 });
 
 test("a narrative citation joined with „und“ is recognised as a citation", () => {
-  const unmatched = ruleResult(pasted("Müller und Schäfer (2020) zeigen das.", [UNRELATED_REFERENCE]), "Unmatched citations");
+  const unmatched = ruleResult(pasted("Müller und Schäfer (2020) zeigen das.", [UNRELATED_REFERENCE]), "unmatched-citations");
   assert.deepEqual(unmatched.details, ['No reference found for: "Müller (2020)"']);
 });
 
 test("a page given with „S.“ is not mistaken for a second source", () => {
   const text = pasted("Das ist belegt (Müller & Schäfer, 2020, S. 12).", GERMAN_REFERENCES.slice(0, 1));
-  assert.deepEqual(ruleResult(text, "Citation multiple sources").details, []);
+  assert.deepEqual(ruleResult(text, "citation-multiple-sources").details, []);
 });
 
 test("„n. d.“ citations match a Reference entry without a date", () => {
   const reference = "Özdemir, A. (n. d.). Eine Webseite. Hogrefe. https://example.org/seite";
   const text = pasted("Das ist belegt (Özdemir, n. d.).", [reference]);
-  assert.deepEqual(ruleResult(text, "Unmatched citations").details, []);
-  assert.deepEqual(ruleResult(text, "Uncited references").details, []);
+  assert.deepEqual(ruleResult(text, "unmatched-citations").details, []);
+  assert.deepEqual(ruleResult(text, "uncited-references").details, []);
 });
 
 test("„&“ between umlaut names in a narrative citation is caught like any other", () => {
@@ -76,8 +76,8 @@ test("„&“ between umlaut names in a narrative citation is caught like any ot
   const english = pasted("As Smith & Jones (2020) show.", [
     "Smith, A., & Jones, B. (2020). Title. Journal, 12(3), 45-67. https://doi.org/10.1000/xyz123",
   ]);
-  assert.equal(ruleResult(english, "Citation ampersand").status, "fail");
-  assert.equal(ruleResult(text, "Citation ampersand").status, "fail");
+  assert.equal(ruleResult(english, "citation-ampersand").status, "fail");
+  assert.equal(ruleResult(text, "citation-ampersand").status, "fail");
 });
 
 test("a surname starting with an umlaut sorts by its base letter", () => {
@@ -86,28 +86,28 @@ test("a surname starting with an umlaut sorts by its base letter", () => {
     "Özdemir, A. (2019). Ein Buch. Hogrefe. https://doi.org/10.1000/abc456",
     "Schäfer, Ü. (2020). Titel. Hogrefe. https://doi.org/10.1000/b",
   ];
-  assert.deepEqual(ruleResult(pasted("Text.", references), "References alphabetical order").details, []);
+  assert.deepEqual(ruleResult(pasted("Text.", references), "reference-list-alphabetical-order").details, []);
 });
 
 test("Markdown emphasis around a word starting with an umlaut is caught", () => {
   const text = pasted("Das ist *Überzeugung* pur.", [UNRELATED_REFERENCE]);
-  assert.equal(ruleResult(text, "Unconverted markup symbols").status, "fail");
+  assert.equal(ruleResult(text, "unconverted-markup").status, "fail");
 });
 
 test("authors with umlauts and particles pass the Reference authors Rule", () => {
-  const authors = ruleResult(pasted("Text.", GERMAN_REFERENCES), "Reference authors");
+  const authors = ruleResult(pasted("Text.", GERMAN_REFERENCES), "reference-authors");
   assert.deepEqual(authors.details, []);
   assert.equal(authors.status, "pass");
 });
 
 test("a full first name with an umlaut is shortened to its first letter", () => {
   const reference = "Müller, Jürgen (2020). Titel der Studie. Hogrefe. https://doi.org/10.1000/xyz123";
-  const authors = ruleResult(pasted("Text.", [reference]), "Reference authors");
+  const authors = ruleResult(pasted("Text.", [reference]), "reference-authors");
   assert.equal(authors.status, "fail");
   assert.deepEqual(authors.details, ['Full name used instead of initial — write "Müller, J." not "Müller, Jürgen"']);
 });
 
 test("a second author with a particle is split off as its own author", () => {
   const reference = "Müller, J., & von Goethe, J. W. (2020). Titel der Studie. Hogrefe. https://doi.org/10.1000/xyz123";
-  assert.deepEqual(ruleResult(pasted("Text.", [reference]), "Reference authors").details, []);
+  assert.deepEqual(ruleResult(pasted("Text.", [reference]), "reference-authors").details, []);
 });
