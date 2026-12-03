@@ -156,6 +156,12 @@ function swapAbbreviation(text) {
   return text;
 }
 
+// An old-form DOI ("doi:10.1026/…", "http://dx.doi.org/10.1026/…", "10.1026/…")
+// as an APA 7 link.
+function doiAsLink(text) {
+  return `https://doi.org/${text.replace(/^(?:doi:\s*|https?:\/\/(?:dx\.)?doi\.org\/)/i, "")}`;
+}
+
 const categories = {
   citations: "Zitationen im Text",
   references: "Literaturverzeichnis",
@@ -183,84 +189,297 @@ const rules = {
     name: "Persönliche Mitteilungen",
     category: "citations",
     howToFix: [
-        "Personal communications (interviews, emails, conversations) are cited in the text only — do not add them to the References list.",
-        "Format: (F. M. Last, personal communication, Month Day, Year) — use the person's full initials and last name.",
-        "Example: (J. A. Smith, personal communication, March 15, 2024).",
+        "Persönliche Mitteilungen (Gespräche, E-Mails, Interviews) zitierst du nur im Text – sie gehören nicht ins Literaturverzeichnis.",
+        "Form: (Initialen Nachname, persönliche Mitteilung, Tag. Monat Jahr) – mit allen Initialen und einem deutschen Datum.",
+        "Beispiel: (J. A. Müller, persönliche Mitteilung, 3. März 2024) oder J. A. Müller (persönliche Mitteilung, 3. März 2024).",
     ],
+    card: {
+      expected: "Persönliche Mitteilungen stehen nur im Text, mit Initialen und deutschem Datum: (J. A. Müller, persönliche Mitteilung, 3. März 2024).",
+      foundPass: "Persönliche Mitteilungen sind richtig zitiert.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Stelle bei den persönlichen Mitteilungen ist nicht richtig."
+          : `${count} Stellen bei den persönlichen Mitteilungen sind nicht richtig.`,
+    },
+    findings: {
+      "english-phrase": {
+        message: "In einem deutschen Text heißt es „persönliche Mitteilung“, nicht „personal communication“.",
+        howToFix: "Ersetze „personal communication“ durch „persönliche Mitteilung“.",
+        example: "persönliche Mitteilung",
+      },
+      initials: {
+        message: "Bei einer persönlichen Mitteilung nennst du die Initialen und den Nachnamen der Person.",
+        howToFix: "Setze die Initialen vor den Nachnamen.",
+        example: "(J. A. Müller, persönliche Mitteilung, 3. März 2024)",
+      },
+      date: {
+        message: "Bei einer persönlichen Mitteilung steht das genaue Datum auf Deutsch: Tag, Monat, Jahr.",
+        howToFix: "Gib das Datum in der Form „3. März 2024“ an.",
+        example: "(J. A. Müller, persönliche Mitteilung, 3. März 2024)",
+      },
+      "in-reference-list": {
+        message: "Persönliche Mitteilungen sind nicht nachprüfbar und gehören deshalb nicht ins Literaturverzeichnis.",
+        howToFix: "Lösche diese Literaturangabe; die Zitation im Text genügt.",
+        example: "(J. A. Müller, persönliche Mitteilung, 3. März 2024) – nur im Text",
+      },
+    },
   },
   "secondary-citations": {
     name: "Sekundärzitate („zitiert nach“)",
     category: "citations",
-    howToFix: [],
+    howToFix: [
+        "Zitierst du eine Quelle, die du nur aus einer anderen kennst, schreibst du „zitiert nach“: (Reiner, 1957, zitiert nach Brandl, 2014, S. 3).",
+        "Nicht „as cited in“.",
+        "Hinweis: Ins Literaturverzeichnis gehört nur die Quelle, die du gelesen hast (hier Brandl, 2014). Zitiere wenn möglich das Original.",
+    ],
+    card: {
+      expected: "Sekundärzitate stehen mit „zitiert nach“: (Reiner, 1957, zitiert nach Brandl, 2014, S. 3).",
+      foundPass: "Sekundärzitate stehen richtig mit „zitiert nach“ oder es gibt keine.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Sekundärzitat verwendet „as cited in“."
+          : `${count} Sekundärzitate verwenden „as cited in“.`,
+    },
+    findings: {
+      "english-phrase": {
+        message: "In einem deutschen Text heißt es „zitiert nach“, nicht „as cited in“.",
+        howToFix: "Ersetze „as cited in“ durch „zitiert nach“.",
+        example: "zitiert nach",
+      },
+    },
   },
   "citation-ampersand": {
     name: "„&“ und „und“ in Zitationen",
     category: "citations",
     howToFix: [
-        "Inside parenthetical citations, use \"&\" between author names: (Smith & Jones, 2020).",
-        "In narrative citations (outside parentheses), spell out \"and\": Smith and Jones (2020) found…",
+        "In der Klammer verbindest du die Namen mit „&“: (Schreiner & Tischler, 2006).",
+        "Im Fließtext schreibst du „und“ aus: Schreiner und Tischler (2006) zeigen …",
     ],
+    card: {
+      expected: "In Klammern steht „&“ zwischen den Autorennamen, im Fließtext „und“.",
+      foundPass: "„&“ und „und“ stehen in allen Zitationen richtig.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Zitation verwendet „&“ oder „und“ an der falschen Stelle."
+          : `${count} Zitationen verwenden „&“ oder „und“ an der falschen Stelle.`,
+    },
+    findings: {
+      "und-in-parentheses": {
+        message: "In einer Zitation in Klammern werden die Autorennamen mit „&“ verbunden, nicht mit „und“.",
+        howToFix: "Ersetze „und“ in der Klammer durch „&“.",
+        example: (text) => text.replace(/\s+(?:und|and)\s+(?=\p{Lu}|(?:von|van|de|der|di|du|da|le|la)\s)/gu, " & "),
+      },
+      "ampersand-in-running-text": {
+        message: "Im Fließtext wird „und“ ausgeschrieben; „&“ steht nur in Klammern.",
+        howToFix: "Ersetze „&“ durch „und“.",
+        example: (text) => text.replace(/\s*&\s*/, " und "),
+      },
+    },
   },
   "citation-et-al": {
     name: "Schreibweise von „et al.“",
     category: "citations",
     howToFix: [
-        "Write \"et al.\" with a period after \"al\" and no period after \"et\": et al.",
-        "Do not write \"et. al.\", \"et al\", \"etal\", or \"et. al\".",
-        "\"et al.\" is used in citations when a work has 3 or more authors.",
+        "Ab drei Autorinnen oder Autoren nennst du nur den ersten Namen und „et al.“: (Wanek et al., 2009) oder Funke et al. (2013).",
+        "Schreibe „et al.“ mit einem Punkt nur nach „al“ – nicht „et. al.“, „et al“ oder „etal“.",
+        "Verwende „et al.“, nicht „u. a.“.",
+        "Hinweis: Haben zwei Quellen denselben Erstautor, nennst du so viele Namen, bis die Zitation eindeutig ist: (Rubin, Bowker et al., 2011).",
     ],
+    card: {
+      expected: "Ab drei Autorinnen oder Autoren steht nur der erste Name mit „et al.“ (nicht „u. a.“).",
+      foundPass: "„et al.“ steht in allen Zitationen richtig.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Stelle verwendet „et al.“ nicht richtig."
+          : `${count} Stellen verwenden „et al.“ nicht richtig.`,
+    },
+    findings: {
+      "all-authors": {
+        message: "Ab drei Autorinnen oder Autoren nennst du nach APA 7 nur den ersten Namen und „et al.“.",
+        howToFix: "Kürze die Namen auf den ersten Namen und „et al.“.",
+        example: (text) => `${text.split(/\s*,\s*|\s+(?:&|und|and)\s+/u)[0]} et al.`,
+      },
+      "u-a": {
+        message: "Auch in deutschen Texten steht in Zitationen „et al.“, nicht „u. a.“.",
+        howToFix: "Ersetze „u. a.“ durch „et al.“.",
+        example: "et al.",
+      },
+      malformed: {
+        message: "„et al.“ hat nur nach „al“ einen Punkt.",
+        howToFix: "Schreibe „et al.“.",
+        example: "et al.",
+      },
+    },
   },
   "citation-comma": {
     name: "Komma zwischen Autor und Jahr",
     category: "citations",
     howToFix: [
-        "APA citations require a comma between the author name and the year.",
-        "Parenthetical: (Li, 2024) not (Li 2024); (Smith et al., 2022) not (Smith et al 2022).",
-        "Narrative: Smith et al. (2023) not Smith et al. (2023,) — no comma after the year.",
+        "Zwischen Autorenname und Jahr steht ein Komma: (Markos, 1999), nicht (Markos 1999).",
+        "Auch nach „et al.“: (Wanek et al., 2009).",
+        "Nach dem Jahr steht kein Komma, wenn nichts mehr folgt: Funke et al. (2013), nicht (2013,).",
     ],
+    card: {
+      expected: "Zwischen Autorenname und Jahr steht ein Komma: (Markos, 1999).",
+      foundPass: "Die Kommas in den Zitationen stehen richtig.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Zitation hat ein fehlendes oder überzähliges Komma."
+          : `${count} Zitationen haben ein fehlendes oder überzähliges Komma.`,
+    },
+    findings: {
+      "missing-comma": {
+        message: "Zwischen Autorenname und Jahr fehlt das Komma.",
+        howToFix: "Setze ein Komma vor das Jahr.",
+        example: (text) => text.replace(/([^,\s(])\s+(\d{4}[a-z]?|n\.\s?d\.)/gu, "$1, $2"),
+      },
+      "trailing-comma": {
+        message: "Nach dem Jahr steht ein überzähliges Komma.",
+        howToFix: "Lösche das Komma nach dem Jahr.",
+        example: (text) => text.replace(/,\s*\)$/, ")"),
+      },
+    },
   },
   "citation-no-date": {
     name: "Zitationen ohne Datum („n. d.“)",
     category: "citations",
     howToFix: [
-        "When a source has no date, write \"n.d.\" — lowercase, with a period after each letter.",
-        "Do not write \"N.D.\", \"n.d\", \"nd\", or \"no date\".",
-        "Example: (Smith, n.d.) or Smith (n.d.).",
+        "Hat eine Quelle kein Datum, schreibst du „n. d.“ – klein, mit Punkt nach jedem Buchstaben und einem Leerzeichen dazwischen.",
+        "Nicht „n.d.“, „N.D.“, „o. J.“ oder „no date“.",
+        "Beispiel: (American Psychological Association, n. d.) oder Deutsches Jugendinstitut (n. d.).",
     ],
+    card: {
+      expected: "Quellen ohne Datum werden mit „n. d.“ zitiert.",
+      foundPass: "„n. d.“ steht in allen Zitationen richtig.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Zitation schreibt „n. d.“ anders."
+          : `${count} Zitationen schreiben „n. d.“ anders.`,
+    },
+    findings: {
+      "wrong-form": {
+        message: (text) => `Ohne Datum schreibst du „n. d.“, nicht „${text}“.`,
+        howToFix: "Ersetze die Angabe durch „n. d.“ (mit Leerzeichen).",
+        example: "n. d.",
+      },
+    },
   },
   "citation-page-format": {
     name: "Seitenangaben in Zitationen",
     category: "citations",
     howToFix: [
-        "Use \"p.\" for a single page and \"pp.\" for a page range in citations.",
-        "Do not use \"pg.\" or \"pgs.\" — these are not APA format.",
-        "Example: (Smith, 2020, p. 45) or (Smith, 2020, pp. 45–47).",
+        "Seitenangaben in Zitationen beginnen mit „S.“ – für eine Seite und für einen Seitenbereich.",
+        "Nicht „p.“, „pp.“, „pg.“ oder „Seite“.",
+        "Beispiel: (Markos, 1999, S. 149) oder Mietzel (1975, S. 251–252).",
     ],
+    card: {
+      expected: "Seitenangaben in Zitationen stehen mit „S.“: (Markos, 1999, S. 149).",
+      foundPass: "Alle Seitenangaben in Zitationen verwenden „S.“.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Seitenangabe verwendet nicht „S.“."
+          : `${count} Seitenangaben verwenden nicht „S.“.`,
+    },
+    findings: {
+      "page-prefix": {
+        message: (text) => `In deutschen Zitationen steht „S.“ vor der Seitenzahl, nicht „${text}“.`,
+        howToFix: "Ersetze die Abkürzung durch „S.“.",
+        example: "S.",
+      },
+    },
+  },
+  "citation-in-press": {
+    name: "Noch nicht erschienene Quellen („in Druck“)",
+    category: "citations",
+    howToFix: [
+        "Ist eine Arbeit angenommen, aber noch nicht erschienen, steht statt der Jahreszahl „in Druck“: (Schäfer, in Druck) oder Özdemir (in Druck).",
+        "Nicht „in press“, „im Druck“ oder „In Druck“.",
+    ],
+    card: {
+      expected: "Noch nicht erschienene Quellen werden mit „in Druck“ zitiert.",
+      foundPass: "„in Druck“ steht in allen Zitationen richtig.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Zitation schreibt „in Druck“ anders."
+          : `${count} Zitationen schreiben „in Druck“ anders.`,
+    },
+    findings: {
+      "wrong-form": {
+        message: (text) => `Noch nicht erschienene Arbeiten zitierst du mit „in Druck“, nicht „${text}“.`,
+        howToFix: "Ersetze die Angabe durch „in Druck“.",
+        example: "in Druck",
+      },
+    },
   },
   "citation-multiple-sources": {
     name: "Mehrere Quellen in einer Zitation",
     category: "citations",
     howToFix: [
-        "When citing multiple sources in one parenthetical, separate them with a semicolon: (Jones, 2021; Smith, 2020).",
-        "List multiple sources in alphabetical order by the first author's last name.",
+        "Mehrere Quellen in einer Klammer trennst du mit einem Semikolon: (Markos, 1999; Traxel, 1974).",
+        "Sortiere die Quellen alphabetisch nach dem Nachnamen des ersten Autors.",
     ],
+    card: {
+      expected: "Mehrere Quellen in einer Klammer werden durch Semikolons getrennt: (Markos, 1999; Traxel, 1974).",
+      foundPass: "Mehrere Quellen in einer Klammer sind richtig getrennt.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Zitation trennt mehrere Quellen mit einem Komma statt einem Semikolon."
+          : `${count} Zitationen trennen mehrere Quellen mit einem Komma statt einem Semikolon.`,
+    },
+    findings: {
+      "comma-separated": {
+        message: "Mehrere Quellen in einer Klammer werden durch ein Semikolon getrennt, nicht durch ein Komma.",
+        howToFix: "Setze zwischen die Quellen ein Semikolon.",
+        example: (text) => text.replace(/(\d{4}[a-z]?),\s+(?!S\.\s*\d)(?=\p{Lu})/gu, "$1; "),
+      },
+    },
   },
   "citation-alphabetical-order": {
     name: "Reihenfolge mehrerer Quellen in einer Zitation",
     category: "citations",
     howToFix: [
-        "Within one parenthetical, sort the sources alphabetically by the first author's last name (or by title for a no-author source).",
-        "If the same author appears more than once, list their works in order by year: (Smith, 2020, 2023).",
-        "Use the corrected order shown for each citation listed below.",
+        "Sortiere die Quellen in einer Klammer alphabetisch nach dem Nachnamen des ersten Autors (bei Quellen ohne Autor nach dem Titel).",
+        "Umlaute zählen wie der Grundbuchstabe: ä wie a, ö wie o, ü wie u.",
+        "Mehrere Arbeiten derselben Person ordnest du nach dem Jahr: (Jacoby, 1983a, 1983b).",
     ],
+    card: {
+      expected: "Mehrere Quellen in einer Klammer stehen alphabetisch wie im Literaturverzeichnis (ä wie a).",
+      foundPass: "Mehrere Quellen in einer Klammer stehen alphabetisch.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Zitation nennt ihre Quellen nicht alphabetisch."
+          : `${count} Zitationen nennen ihre Quellen nicht alphabetisch.`,
+    },
+    findings: {
+      order: {
+        message: "Die Quellen in dieser Klammer stehen nicht in alphabetischer Reihenfolge.",
+        howToFix: "Sortiere die Quellen alphabetisch nach dem ersten Nachnamen.",
+        example: (text, corrected) => corrected,
+      },
+    },
   },
   "citation-year-suffix": {
     name: "Jahreszusätze (2020a, 2020b)",
     category: "citations",
     howToFix: [
-        "When you cite two works by the same author(s) published in the same year, add a letter suffix: (Smith, 2020a) and (Smith, 2020b).",
-        "Make sure the same suffix appears in both the in-text citation and the reference entry.",
+        "Zitierst du mehrere Arbeiten derselben Autoren aus demselben Jahr, hängst du an die Jahreszahl einen Kleinbuchstaben: (Jacoby, 1983a, 1983b).",
+        "Derselbe Buchstabe muss auch in der Literaturangabe stehen: Jacoby, L. L. (1983a).",
     ],
+    card: {
+      expected: "Jahreszusätze (2020a, 2020b) stimmen zwischen Zitation und Literaturangabe überein.",
+      foundPass: "Alle Jahreszusätze haben eine passende Literaturangabe.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Zitation mit Jahreszusatz hat keine passende Literaturangabe."
+          : `${count} Zitationen mit Jahreszusatz haben keine passende Literaturangabe.`,
+    },
+    findings: {
+      "no-matching-reference": {
+        message: "Zu diesem Jahreszusatz gibt es im Literaturverzeichnis keine Literaturangabe mit demselben Buchstaben.",
+        howToFix: "Ergänze den Buchstaben in der Literaturangabe oder korrigiere ihn in der Zitation.",
+        example: "Jacoby, L. L. (1983a). … – im Text: (Jacoby, 1983a)",
+      },
+    },
   },
   "uncited-references": {
     name: "Nicht zitierte Literaturangaben",
@@ -332,33 +551,153 @@ const rules = {
     name: "Alphabetische Reihenfolge",
     category: "references",
     howToFix: [
-        "Sort all references A–Z by the first author's last name.",
-        "If two entries share the same first author, sort by the second author's last name, then by year.",
-        "Group authors (e.g., organizations) sort by the first word of their name.",
+        "Sortiere die Literaturangaben alphabetisch nach dem Nachnamen der Erstautorin oder des Erstautors.",
+        "Umlaute zählen wie ihr Grundbuchstabe: ä = a, ö = o, ü = u (nicht ae, oe, ue). „Ärzte“ steht also bei A, „Özdemir“ bei O.",
+        "Namenszusätze wie „von“ zählen mit, wenn sie zum Nachnamen gehören, wie er in der Angabe steht: „von Goethe, J. W.“ steht bei V.",
+        "Bei gleicher Erstautorin oder gleichem Erstautor: Werke allein vor Werken mit weiteren Personen; danach entscheiden die weiteren Namen.",
+        "Bei gleichen Namen kommt das ältere Werk zuerst.",
+        "Körperschaften (z. B. „American Psychological Association“) werden nach dem ersten Wort ihres Namens einsortiert.",
     ],
+    example: {
+      label: "Umlaute zählen wie ihr Grundbuchstabe (ö = o):",
+      wrong: { tag: "✗ Falsch", lines: [
+        { kind: "ref", text: "Özdemir, A. (2019). *Ein Buch.* Hogrefe." },
+        { kind: "ref", highlighted: true, text: "Ohm, B. (2018). *Titel.* Hogrefe." },
+      ] },
+      right: { tag: "✓ Richtig", lines: [
+        { kind: "ref", text: "Ohm, B. (2018). *Titel.* Hogrefe." },
+        { kind: "ref", text: "Özdemir, A. (2019). *Ein Buch.* Hogrefe." },
+      ] },
+    },
+    card: {
+      expected: "Die Literaturangaben stehen alphabetisch nach dem Nachnamen der Erstautorin oder des Erstautors, mit ä = a, ö = o, ü = u.",
+      foundNone: "Keine Literaturangaben gefunden.",
+      foundOne: "Nur eine Literaturangabe gefunden – die Reihenfolge lässt sich nicht prüfen.",
+      foundFail: (count) => count === 1
+        ? "1 Literaturangabe steht nicht in alphabetischer Reihenfolge."
+        : `${count} Literaturangaben stehen nicht in alphabetischer Reihenfolge.`,
+      foundUnknown: "Die Reihenfolge stimmt; bei einigen Literaturangaben ließ sich der Name nicht erkennen – bitte selbst prüfen.",
+      foundPass: "Die Literaturangaben stehen in alphabetischer Reihenfolge.",
+      itemsLabel: "Literaturangaben außer der Reihe:",
+    },
+    findings: {
+      "out-of-order": {
+        message: (text, { before }) => `„${text}“ gehört alphabetisch vor „${before}“. Umlaute zählen wie ihr Grundbuchstabe (ä = a, ö = o, ü = u).`,
+        howToFix: "Verschiebe diese Literaturangabe an ihre alphabetische Stelle.",
+        example: (text, { before }) => `${text} … steht vor ${before} …`,
+      },
+    },
   },
   "reference-authors": {
     name: "Autorennamen",
     category: "references",
     howToFix: [
-        "List author names in Last, F. M. format — last name first, then initials with a period after each initial.",
-        "Use only initials, not full first or middle names: write \"Smith, J. A.\" not \"Smith, Jane Ann\".",
-        "Each initial must be followed by a period and a space: \"J. R.\" not \"JR\" or \"J R\".",
-        "Last names use normal title case — capitalize only the first letter: \"Hallett\" not \"HALLETT\".",
-        "Separate two authors with \", & \" — use \"&\" not \"and\".",
-        "For 3–20 authors, list all of them separated by commas, with \"&\" before the last.",
-        "For 21+ authors, list the first 19, then an ellipsis (…), then the last author.",
-        "Do not use \"et al.\" in a reference entry — \"et al.\" is only for in-text citations.",
+        "Schreibe jeden Namen als „Nachname, Initialen“: zuerst der Nachname, dann die Anfangsbuchstaben der Vornamen, jeweils mit Punkt.",
+        "Nur Initialen, keine ausgeschriebenen Vornamen: „Müller, J. A.“, nicht „Müller, Jürgen Andreas“.",
+        "Nach jeder Initiale folgen ein Punkt und ein Leerzeichen: „J. A.“, nicht „JA“, „J A“ oder „J.A.“.",
+        "Nachnamen normal schreiben, nicht in Großbuchstaben: „Müller“, nicht „MÜLLER“.",
+        "Vor dem letzten Namen stehen ein Komma und „&“, auch bei nur zwei Namen: „Müller, A., & Özdemir, B.“ – nicht „und“ und nicht „&“ ohne Komma.",
+        "Bis zu 20 Namen werden alle aufgeführt. Bei 21 und mehr: die ersten 19, dann „…“, dann der letzte Name (ohne „&“).",
+        "„et al.“ gehört nur in Zitationen im Text, nie ins Literaturverzeichnis.",
     ],
+    example: {
+      label: "Komma und „&“ vor dem letzten Namen, Vornamen als Initialen:",
+      wrong: { tag: "✗ Falsch", lines: [{ kind: "ref", text: "Klicpera, Christian, Gasteiger-Klicpera, B. ==&== Besic, E. (2019). *Psychische Störungen im Kindes- und Jugendalter* (2. Aufl.). Facultas." }] },
+      right: { tag: "✓ Richtig", lines: [{ kind: "ref", text: "Klicpera, C., Gasteiger-Klicpera, B., & Besic, E. (2019). *Psychische Störungen im Kindes- und Jugendalter* (2. Aufl.). Facultas." }] },
+    },
+    card: {
+      expected: "Autorinnen und Autoren stehen als „Nachname, Initialen“; vor dem letzten Namen stehen ein Komma und „&“: „Müller, A., & Özdemir, B.“",
+      foundNone: "Keine Literaturangaben gefunden, deren Autorennamen geprüft werden könnten.",
+      foundFail: (count) => count === 1
+        ? "1 Literaturangabe hat ein Problem bei den Autorennamen."
+        : `${count} Literaturangaben haben Probleme bei den Autorennamen.`,
+      foundUnknown: "Bei einigen Literaturangaben konnten die Autorennamen nicht erkannt werden – bitte selbst prüfen.",
+      foundPass: "Die Autorennamen sind korrekt angegeben.",
+      itemsLabel: "Probleme bei Autorennamen:",
+    },
+    findings: {
+      "and-instead-of-ampersand": {
+        message: (text) => `Zwischen den letzten beiden Namen steht im Literaturverzeichnis „&“, nicht „${text}“.`,
+        howToFix: "Ersetze das Wort durch „&“ und setze davor ein Komma.",
+        example: "Müller, A., & Özdemir, B.",
+      },
+      "missing-comma-before-ampersand": {
+        message: "Vor „&“ fehlt das Komma. Nach APA 7 steht vor dem letzten Namen immer „, &“ – auch bei nur zwei Namen.",
+        howToFix: "Setze direkt nach der letzten Initiale ein Komma vor das „&“.",
+        example: (text) => text.replace(/\.\s*&$/, "., &"),
+      },
+      "et-al": {
+        message: "„et al.“ steht nur in Zitationen im Text. Im Literaturverzeichnis werden alle Namen aufgeführt (bis zu 20).",
+        howToFix: "Ersetze „et al.“ durch die übrigen Namen, mit „, &“ vor dem letzten.",
+        example: "Müller, A., Schäfer, B., & Özdemir, C.",
+      },
+      "first-name-first": {
+        message: "Hier scheint der Vorname vor dem Nachnamen zu stehen. Im Literaturverzeichnis steht zuerst der Nachname.",
+        howToFix: "Schreibe den Namen als „Nachname, Initialen“.",
+        example: "Müller, J.",
+      },
+      "all-caps-surname": {
+        message: "Der Nachname ist ganz in Großbuchstaben geschrieben.",
+        howToFix: "Schreibe nur den ersten Buchstaben groß.",
+        example: (text) => text[0] + text.slice(1).toLocaleLowerCase("de"),
+      },
+      "lowercase-surname": {
+        message: "Der Nachname beginnt mit einem Kleinbuchstaben.",
+        howToFix: "Schreibe den Nachnamen groß. Kleingeschrieben bleiben nur Namenszusätze wie „von“ oder „van“.",
+        example: (text) => text[0].toLocaleUpperCase("de") + text.slice(1),
+      },
+      "full-first-name": {
+        message: (text) => `Der Vorname „${text}“ ist ausgeschrieben. Im Literaturverzeichnis stehen nur Initialen.`,
+        howToFix: "Kürze den Vornamen auf seinen Anfangsbuchstaben mit Punkt.",
+        example: (text) => `${text[0]}.`,
+      },
+      "missing-initial-period": {
+        message: "Nach der Initiale fehlt der Punkt.",
+        howToFix: "Setze nach jeder Initiale einen Punkt.",
+        example: (text) => `${text}.`,
+      },
+      "missing-initial-space": {
+        message: "Zwischen den Initialen fehlt das Leerzeichen.",
+        howToFix: "Trenne die Initialen durch ein Leerzeichen.",
+        example: (text) => text.replace(/\.(?=\p{Lu})/gu, ". "),
+      },
+    },
   },
   "reference-year-format": {
     name: "Jahresangabe",
     category: "references",
     howToFix: [
-        "Place the publication year in parentheses immediately after the author(s): Smith, J. A. (2020).",
-        "Follow the closing parenthesis with a period: (2020). Title…",
-        "If there is no date, write (n.d.) — lowercase, with periods after each letter.",
+        "Das Erscheinungsjahr steht in runden Klammern direkt nach den Namen: „Müller, A. (2020).“",
+        "Nach der schließenden Klammer folgt ein Punkt: „(2020). Titel …“",
+        "Bei Zeitungsartikeln folgt das Datum in deutscher Reihenfolge: „(2020, 8. Oktober).“",
+        "Ohne Datum schreibst du „(n. d.).“",
     ],
+    example: {
+      label: "Jahr in Klammern, danach ein Punkt:",
+      wrong: { tag: "✗ Falsch", lines: [{ kind: "ref", text: "Brockett, O. P. ==1987.== *History of the theatre.* Allyn and Bacon." }] },
+      right: { tag: "✓ Richtig", lines: [{ kind: "ref", text: "Brockett, O. P. (1987). *History of the theatre.* Allyn and Bacon." }] },
+    },
+    card: {
+      expected: "Das Jahr steht in Klammern nach den Namen, gefolgt von einem Punkt: „(2020).“",
+      foundNone: "Keine Literaturangaben gefunden.",
+      foundFail: (count) => count === 1
+        ? "Bei 1 Literaturangabe ist das Jahr falsch geschrieben."
+        : `Bei ${count} Literaturangaben ist das Jahr falsch geschrieben.`,
+      foundUnknown: "Bei einigen Literaturangaben wurde kein Jahr gefunden – bitte selbst prüfen.",
+      foundPass: "Das Jahr ist überall korrekt angegeben.",
+    },
+    findings: {
+      "missing-parentheses": {
+        message: "Das Jahr steht nicht in Klammern.",
+        howToFix: "Setze das Jahr in runde Klammern und danach einen Punkt.",
+        example: (text) => `(${text.replace(/\.$/, "").trim()}).`,
+      },
+      "missing-period": {
+        message: "Nach der Jahresangabe fehlt der Punkt.",
+        howToFix: "Setze direkt nach der schließenden Klammer einen Punkt.",
+        example: (text) => `${text}.`,
+      },
+    },
   },
   "reference-title-capitalization": {
     name: "Groß- und Kleinschreibung englischer Titel",
@@ -428,44 +767,138 @@ const rules = {
     name: "Schreibweise der DOI",
     category: "references",
     howToFix: [
-        "DOIs must be formatted as full URLs: https://doi.org/10.xxxx/xxxxx",
-        "A bare DOI (e.g., 10.1007/xxxxx) must be preceded by https://doi.org/ — write https://doi.org/10.1007/xxxxx",
-        "Do not use the old \"doi:\" prefix — replace it with \"https://doi.org/\".",
-        "Do not use \"http://dx.doi.org/\" — use \"https://doi.org/\" instead.",
+        "Schreibe die DOI als Link: „https://doi.org/10.1026/0012-1924/a000153“.",
+        "Ersetze das alte „doi:“ oder „DOI:“ durch „https://doi.org/“.",
+        "Ersetze „http://dx.doi.org/“ durch „https://doi.org/“.",
+        "Setze vor eine DOI ohne Vorspann („10.1026/…“) „https://doi.org/“.",
     ],
+    example: {
+      label: "Die DOI steht als Link am Ende (APA 7):",
+      wrong: { tag: "✗ APA 6", lines: [{ kind: "ref", text: "Lohbeck, A., Schultheiß, J., Petermann, F., & Petermann, U. (2015). Die deutsche Selbstbeurteilungsversion des SDQ. *Diagnostica, 61*(4), 222–235. ==doi:10.1026/0012-1924/a000153==" }] },
+      right: { tag: "✓ APA 7", lines: [{ kind: "ref", text: "Lohbeck, A., Schultheiß, J., Petermann, F., & Petermann, U. (2015). Die deutsche Selbstbeurteilungsversion des SDQ. *Diagnostica, 61*(4), 222–235. https://doi.org/10.1026/0012-1924/a000153" }] },
+    },
+    card: {
+      expected: "DOIs stehen als Link: https://doi.org/10.xxxx/… – nicht „doi:“ und nicht „http://dx.doi.org/“.",
+      foundNone: "Keine Literaturangaben gefunden.",
+      foundFail: (count) => count === 1
+        ? "1 Literaturangabe schreibt die DOI in einer veralteten Form."
+        : `${count} Literaturangaben schreiben die DOI in einer veralteten Form.`,
+      foundPass: "Alle DOIs stehen in der Form https://doi.org/….",
+    },
+    findings: {
+      "doi-prefix": {
+        message: "„doi:“ ist die alte Schreibweise (APA 6). In APA 7 steht die DOI als Link.",
+        howToFix: "Ersetze „doi:“ durch „https://doi.org/“.",
+        example: (text) => doiAsLink(text),
+      },
+      "old-doi-url": {
+        message: "Diese DOI-Adresse ist veraltet. APA 7 verwendet „https://doi.org/“.",
+        howToFix: "Ersetze den Anfang der Adresse durch „https://doi.org/“.",
+        example: (text) => doiAsLink(text),
+      },
+      "bare-doi": {
+        message: "Die DOI steht ohne Link. In APA 7 steht davor „https://doi.org/“.",
+        howToFix: "Setze „https://doi.org/“ vor die DOI.",
+        example: (text) => doiAsLink(text),
+      },
+    },
   },
   "reference-forbidden-phrases": {
-    name: "Veraltete Formulierungen („Available at“, „accessed“)",
+    name: "Veraltete Formulierungen („Abgerufen von“, „Available at“)",
     category: "references",
     howToFix: [
-        "APA does not use \"Available at\" before a URL — write the URL directly without that phrase.",
-        "APA does not require an access date for most sources — remove \"accessed\" and the date that follows.",
-        "Example: instead of \"Available at: https://example.com (accessed July 10, 2024)\" write just \"https://example.com\"",
+        "In APA 7 steht die URL ohne Vorspann am Ende der Literaturangabe: kein „Abgerufen von“, „Retrieved from“ oder „Available at“.",
+        "Ein Abrufdatum brauchst du nur bei Seiten, die sich laufend ändern. Dann schreibst du: „Abgerufen am 20. November 2020, von https://…“.",
+        "Lösche „accessed“ samt Datum.",
     ],
+    example: {
+      label: "Die URL steht ohne Vorspann am Ende:",
+      wrong: { tag: "✗ Veraltet", lines: [{ kind: "ref", text: "Streefkerk, R. (2019). *APA 7th edition: The most notable changes.* Scribbr. ==Abgerufen von== https://www.scribbr.com/apa-style/apa-seventh-edition-changes/" }] },
+      right: { tag: "✓ APA 7", lines: [{ kind: "ref", text: "Streefkerk, R. (2019). *APA 7th edition: The most notable changes.* Scribbr. https://www.scribbr.com/apa-style/apa-seventh-edition-changes/" }] },
+    },
+    card: {
+      expected: "Die URL steht ohne Vorspann am Ende. Ein Abrufdatum („Abgerufen am …, von“) nur bei Seiten, die sich ändern.",
+      foundNone: "Keine Literaturangaben gefunden.",
+      foundFail: (count) => count === 1
+        ? "1 Literaturangabe verwendet eine veraltete Formulierung vor der URL."
+        : `${count} Literaturangaben verwenden veraltete Formulierungen vor der URL.`,
+      foundPass: "Keine veralteten Formulierungen vor URLs gefunden.",
+    },
+    findings: {
+      "abgerufen-von": {
+        message: "„Abgerufen von“ wird in APA 7 nicht mehr vor die URL gesetzt.",
+        howToFix: "Lösche „Abgerufen von“. Nur bei Seiten, die sich ändern: „Abgerufen am 20. November 2020, von https://…“.",
+        example: "Scribbr. https://www.scribbr.com/apa-style/apa-seventh-edition-changes/",
+      },
+      "retrieved-from": {
+        message: "„Retrieved from“ wird in APA 7 nicht mehr vor die URL gesetzt.",
+        howToFix: "Lösche „Retrieved from“ und lass nur die URL stehen.",
+        example: "Scribbr. https://www.scribbr.com/apa-style/apa-seventh-edition-changes/",
+      },
+      "available-at": {
+        message: "„Available at“ ist keine APA-Formulierung. Die URL steht ohne Vorspann am Ende.",
+        howToFix: "Lösche „Available at“ und lass nur die URL stehen.",
+        example: "Scribbr. https://www.scribbr.com/apa-style/apa-seventh-edition-changes/",
+      },
+      "accessed": {
+        message: "Ein Zugriffsdatum mit „accessed“ ist keine APA-Formulierung.",
+        howToFix: "Lösche „accessed“ samt Datum. Nur bei Seiten, die sich ändern: „Abgerufen am 10. Juli 2024, von https://…“.",
+        example: "Scribbr. https://www.scribbr.com/apa-style/apa-seventh-edition-changes/",
+      },
+    },
   },
   "reference-short-link": {
     name: "Unvollständige URLs",
     category: "references",
     howToFix: [
-        "Go to the website and navigate to the specific article or page you used.",
-        "Copy the full URL from your browser's address bar — it should include a path after the domain.",
-        "Replace the short domain link in your reference with the full URL.",
-        "If you can't find the original page, use a search engine to locate the article and copy its direct URL.",
+        "Öffne die Website und gehe zu genau der Seite oder dem Artikel, den du verwendet hast.",
+        "Kopiere die vollständige Adresse aus der Adresszeile des Browsers – nach der Domain folgt ein Pfad.",
+        "Ersetze die kurze Adresse in der Literaturangabe durch die vollständige URL.",
     ],
     example: {
       label: "Die URL muss auf den konkreten Artikel führen, nicht auf die Startseite:",
-      wrong: { tag: "✗ Nur die Domain", lines: [{ kind: "ref", text: "Intel. (2023). *Thermal design in modern processors.* ==https://www.intel.com==" }] },
-      right: { tag: "✓ Vollständige URL", lines: [{ kind: "ref", text: "Intel. (2023). *Thermal design in modern processors.* https://www.intel.com/gaming/cpu-cooler.html" }] },
+      wrong: { tag: "✗ Nur die Domain", lines: [{ kind: "ref", text: "Streefkerk, R. (2019). *APA 7th edition: The most notable changes.* Scribbr. ==https://www.scribbr.com/==" }] },
+      right: { tag: "✓ Vollständige URL", lines: [{ kind: "ref", text: "Streefkerk, R. (2019). *APA 7th edition: The most notable changes.* Scribbr. https://www.scribbr.com/apa-style/apa-seventh-edition-changes/" }] },
+    },
+    card: {
+      expected: "Jede URL führt direkt auf die zitierte Seite, nicht nur auf die Startseite der Website.",
+      foundNone: "Keine Literaturangaben gefunden.",
+      foundFail: (count) => count === 1
+        ? "1 Literaturangabe verweist nur auf die Startseite einer Website."
+        : `${count} Literaturangaben verweisen nur auf die Startseite einer Website.`,
+      foundPass: "Alle URLs führen auf eine bestimmte Seite.",
+    },
+    findings: {
+      "domain-only": {
+        message: "Diese URL führt nur auf die Startseite der Website, nicht auf die zitierte Seite.",
+        howToFix: "Ersetze sie durch die vollständige Adresse der Seite, die du verwendet hast.",
+        example: (text) => `${text.replace(/\/$/, "")}/pfad/zur-seite`,
+      },
     },
   },
   "unapproved-source": {
-    name: "Nicht zugelassene Quellen",
+    name: "Nicht zitierfähige Websites",
     category: "references",
     howToFix: [
-        "This source is on AIU's list of websites not approved for academic use.",
-        "Replace it with a peer-reviewed article, textbook, or credible institutional source.",
-        "Search your library database (ProQuest, EBSCOhost) for a credible alternative on the same topic.",
+        "Diese Website gilt nicht als zitierfähige wissenschaftliche Quelle (z. B. Wikipedia, Hausarbeits- und Hausaufgabenportale, Frage-Antwort-Seiten).",
+        "Ersetze sie durch einen begutachteten Zeitschriftenartikel, ein Lehrbuch oder eine seriöse institutionelle Quelle.",
+        "Suche in einer Fachdatenbank (z. B. PsycINFO, PSYNDEX) oder im Katalog deiner Bibliothek nach einer zitierfähigen Quelle zum selben Thema.",
     ],
+    card: {
+      expected: "Literaturangaben verweisen auf zitierfähige wissenschaftliche Quellen, nicht auf Wikipedia, Hausarbeitsportale oder Frage-Antwort-Seiten.",
+      foundNone: "Keine Literaturangaben gefunden.",
+      foundFail: (count) => count === 1
+        ? "1 Literaturangabe verweist auf eine nicht zitierfähige Website."
+        : `${count} Literaturangaben verweisen auf nicht zitierfähige Websites.`,
+      foundPass: "Keine nicht zitierfähigen Websites gefunden.",
+    },
+    findings: {
+      "unapproved-domain": {
+        message: "Diese Website ist keine zitierfähige wissenschaftliche Quelle.",
+        howToFix: "Ersetze die Quelle durch einen Fachartikel, ein Lehrbuch oder eine seriöse institutionelle Quelle.",
+        example: "Ausubel, D. P. (1960). The use of advance organizers in the learning and retention of meaningful verbal material. Journal of Educational Psychology, 51(5), 267–272. https://doi.org/10.1037/h0046669",
+      },
+    },
   },
   "reference-abbreviation-convention": {
     name: "Abkürzungen („Hrsg.“ oder „Eds.“)",

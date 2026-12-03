@@ -30,6 +30,7 @@ test("Pasted text with a reference list heading runs every citation and referenc
     "citation-ampersand",
     "citation-comma",
     "citation-et-al",
+    "citation-in-press",
     "citation-multiple-sources",
     "citation-no-date",
     "citation-page-format",
