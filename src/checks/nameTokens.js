@@ -12,8 +12,6 @@ const PARTICLE = "(?:van\\s+de[nr]|van|von\\s+der|von|de\\s+la|della|del|dos|da|
 const WORD_CHAR = "[\\p{L}\\p{M}\\p{N}_]";
 // Start-of-word assertion, the Unicode replacement for a leading \b.
 const WORD_START = `(?<!${WORD_CHAR})`;
-// End-of-word assertion, the Unicode replacement for a trailing \b.
-const WORD_END = `(?!${WORD_CHAR})`;
 
 // One capitalised surname, possibly hyphenated or with an apostrophe: "Müller",
 // "Schäfer-Bauer", "O'Brien".
@@ -43,9 +41,7 @@ function stripDiacritics(text) {
 
 module.exports = {
   PARTICLE,
-  WORD_CHAR,
   WORD_START,
-  WORD_END,
   SURNAME,
   PARTICLE_SURNAME,
   AUTHOR_AND,
