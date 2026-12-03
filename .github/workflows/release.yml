@@ -37,6 +37,12 @@ jobs:
       - name: Build exe
         run: npm run tauri -- build --no-bundle
 
+      - name: Upload Cargo.lock (temporary, to commit it)
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-lock
+          path: src-tauri/Cargo.lock
+
       - name: Collect exe
         shell: bash
         run: cp src-tauri/target/release/APA-Coach.exe APA-Coach.exe
