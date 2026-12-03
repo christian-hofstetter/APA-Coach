@@ -304,10 +304,42 @@ const rules = {
     name: "Alphabetische Reihenfolge",
     category: "references",
     howToFix: [
-        "Sort all references A–Z by the first author's last name.",
-        "If two entries share the same first author, sort by the second author's last name, then by year.",
-        "Group authors (e.g., organizations) sort by the first word of their name.",
+        "Sortiere die Literaturangaben alphabetisch nach dem Nachnamen der Erstautorin oder des Erstautors.",
+        "Umlaute zählen wie ihr Grundbuchstabe: ä = a, ö = o, ü = u (nicht ae, oe, ue). „Ärzte“ steht also bei A, „Özdemir“ bei O.",
+        "Namenszusätze wie „von“ zählen mit, wenn sie zum Nachnamen gehören, wie er in der Angabe steht: „von Goethe, J. W.“ steht bei V.",
+        "Bei gleicher Erstautorin oder gleichem Erstautor: Werke allein vor Werken mit weiteren Personen; danach entscheiden die weiteren Namen.",
+        "Bei gleichen Namen kommt das ältere Werk zuerst.",
+        "Körperschaften (z. B. „American Psychological Association“) werden nach dem ersten Wort ihres Namens einsortiert.",
     ],
+    example: {
+      label: "Umlaute zählen wie ihr Grundbuchstabe (ö = o):",
+      wrong: { tag: "✗ Falsch", lines: [
+        { kind: "ref", text: "Özdemir, A. (2019). *Ein Buch.* Hogrefe." },
+        { kind: "ref", highlighted: true, text: "Ohm, B. (2018). *Titel.* Hogrefe." },
+      ] },
+      right: { tag: "✓ Richtig", lines: [
+        { kind: "ref", text: "Ohm, B. (2018). *Titel.* Hogrefe." },
+        { kind: "ref", text: "Özdemir, A. (2019). *Ein Buch.* Hogrefe." },
+      ] },
+    },
+    card: {
+      expected: "Die Literaturangaben stehen alphabetisch nach dem Nachnamen der Erstautorin oder des Erstautors, mit ä = a, ö = o, ü = u.",
+      foundNone: "Keine Literaturangaben gefunden.",
+      foundOne: "Nur eine Literaturangabe gefunden – die Reihenfolge lässt sich nicht prüfen.",
+      foundFail: (count) => count === 1
+        ? "1 Literaturangabe steht nicht in alphabetischer Reihenfolge."
+        : `${count} Literaturangaben stehen nicht in alphabetischer Reihenfolge.`,
+      foundUnknown: "Die Reihenfolge stimmt; bei einigen Literaturangaben ließ sich der Name nicht erkennen – bitte selbst prüfen.",
+      foundPass: "Die Literaturangaben stehen in alphabetischer Reihenfolge.",
+      itemsLabel: "Literaturangaben außer der Reihe:",
+    },
+    findings: {
+      "out-of-order": {
+        message: (text, { before }) => `„${text}“ gehört alphabetisch vor „${before}“. Umlaute zählen wie ihr Grundbuchstabe (ä = a, ö = o, ü = u).`,
+        howToFix: "Verschiebe diese Literaturangabe an ihre alphabetische Stelle.",
+        example: (text, { before }) => `${text} … steht vor ${before} …`,
+      },
+    },
   },
   "reference-authors": {
     name: "Autorennamen",

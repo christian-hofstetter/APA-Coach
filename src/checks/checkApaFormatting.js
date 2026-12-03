@@ -1665,59 +1665,72 @@ function checkReferenceItalics(extracted, referencesHeading) {
   };
 }
 
+// Sort key of a Reference entry's authors, following the Heidelberg (2020)
+// guide: umlauts sort as their base letter (ä = a, ö = o, ü = u, ß = ss);
+// all authors count, letter by letter with "nothing before something", so a
+// single author comes before the same author with co-authors; a particle
+// written as part of the surname ("von Goethe, J. W.") counts like any other
+// letter of it ("Artikel und Präpositionen werden berücksichtigt, sofern sie
+// zum Nachnamen gehören").
+function authorSortKey(authorsRaw) {
+  return stripDiacritics(authorsRaw.replace(/\((?:Hrsg|Eds?)\.\)/g, " "))
+    .replace(/ß/g, "ss")
+    .toLowerCase()
+    .replace(new RegExp(`${WORD_START}(?:and|und)(?!\\p{L})`, "gu"), " ")
+    .replace(/[^\p{L}]+/gu, " ")
+    .trim();
+}
+
+// Older works first; entries without a date („n. d.“) before dated ones.
+function yearSortKey(year) {
+  return !year || year === "n.d." ? "0000" : year;
+}
+
+// The first author's surname as it stands at the start of the entry: the text
+// before the first comma, or the whole author part for a group author.
+function firstAuthorSpan(entry, authorsRaw) {
+  const start = entry.text.length - entry.text.trimStart().length;
+  const commaIdx = authorsRaw.indexOf(",");
+  const surname = (commaIdx > 0 ? authorsRaw.slice(0, commaIdx) : authorsRaw).replace(/\.$/, "").trim();
+  return { index: start, length: surname.length, surname };
+}
+
 function checkReferencesAlphabeticalOrder(extracted, referencesHeading) {
   const id = "reference-list-alphabetical-order";
-  const expected = "APA requires references to be listed in alphabetical order by the first author's last name.";
+  const card = ruleText(id).card;
   const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
+  const entries = getMergedReferenceEntries(referenceParagraphs);
+  if (entries.length < 2) return noReferenceEntriesResult(id, entries.length === 0 ? card.foundNone : card.foundOne);
 
-  if (entryParagraphs.length < 2) {
+  const keyed = entries.map((entry) => {
+    const parsed = parseReferenceEntry(entry);
+    const authorsRaw = (parsed.authorsRaw || "").trim();
     return {
-      id, status: "review", passed: false, expected, expectedText: expected,
-      foundText: entryParagraphs.length === 0
-        ? "No reference entries found."
-        : "Only one reference entry found — alphabetical order cannot be verified.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "Too few entries", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
+      entry,
+      authorsKey: authorSortKey(authorsRaw),
+      yearKey: yearSortKey(parsed.year),
+      span: firstAuthorSpan(entry, authorsRaw),
     };
-  }
-
-  const keyed = entryParagraphs.map(p => {
-    const parsed = parseReferenceEntry(p);
-    const raw = (parsed.authorsRaw || "").trim().replace(/\.\s*$/, "");
-    const commaIdx = raw.indexOf(",");
-    const sortKey = stripDiacritics(commaIdx > 0 ? raw.slice(0, commaIdx) : raw)
-      .toLowerCase()
-      .replace(/^[^\p{L}]+/u, "");
-    return { p, sortKey, text: p.text.trim() };
   });
+  const checkable = keyed.filter((e) => e.authorsKey.length > 0);
+  const unknowns = keyed.filter((e) => e.authorsKey.length === 0).map((e) => e.entry);
+  const compare = (a, b) =>
+    a.authorsKey < b.authorsKey ? -1 : a.authorsKey > b.authorsKey ? 1 : a.yearKey < b.yearKey ? -1 : a.yearKey > b.yearKey ? 1 : 0;
 
-  const checkable = keyed.filter(e => e.sortKey.length > 0);
-  const unknowns = keyed.filter(e => e.sortKey.length === 0).map(e => e.p);
-
-  const failures = [];
-  const details = [];
-
+  const findingsByEntry = new Map();
   for (let i = 1; i < checkable.length; i++) {
     const prev = checkable[i - 1];
     const curr = checkable[i];
-    if (curr.sortKey < prev.sortKey) {
-      if (!failures.includes(curr.p)) failures.push(curr.p);
-      const prevPreview = prev.text.length > 50 ? prev.text.slice(0, 50) + "…" : prev.text;
-      const currPreview = curr.text.length > 50 ? curr.text.slice(0, 50) + "…" : curr.text;
-      details.push(`Out of order: "${currPreview}" should come before "${prevPreview}"`);
+    if (compare(curr, prev) < 0) {
+      findingsByEntry.set(curr.entry, [
+        findingInEntry(id, "out-of-order", curr.entry, curr.span.index, curr.span.length, { before: prev.span.surname }),
+      ]);
     }
   }
 
-  const foundText = failures.length > 0
-    ? `${failures.length} reference${failures.length === 1 ? " appears" : "s appear"} to be out of alphabetical order.`
-    : unknowns.length > 0
-      ? `Alphabetical order appears correct for ${checkable.length} ${checkable.length === 1 ? "entry" : "entries"}; ${unknowns.length} could not be verified.`
-      : "References appear to be in alphabetical order.";
-
-  return finishCheck(id, expected, foundText, entryParagraphs, failures, unknowns, details,
-    getHowToFix(id), [APA_REFERENCE_FORMAT_RESOURCE]);
+  return finishEntryCheck(id, entries, findingsByEntry, unknowns);
 }
+
 
 function checkReferencePunctuation(extracted, referencesHeading) {
   const id = "reference-punctuation";

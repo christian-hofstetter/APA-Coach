@@ -100,3 +100,47 @@ test("an author Finding in an entry after other lines is positioned in the whole
   const text = ["Schlaf ist wichtig (Klicpera et al., 2019).", "", referenceList([GUIDE_ENTRIES.ausubel, "Klicpera, C., Gasteiger-Klicpera, B. & Besic, E. (2019). Psychische Störungen. Facultas."])].join("\r\n");
   onlyFinding(text, "reference-authors", "B. &");
 });
+
+// ─── Alphabetical order ────────────────────────────────────────────────────
+
+const entryBy = (authors, year = "2020") => `${authors} (${year}). Titel der Arbeit. Hogrefe.`;
+
+test("the guides' entries in alphabetical order pass", () => {
+  noFindings(referenceList([
+    GUIDE_ENTRIES.ausubel, GUIDE_ENTRIES.funke, GUIDE_ENTRIES.klicpera, GUIDE_ENTRIES.lohbeck, GUIDE_ENTRIES.streefkerk,
+  ]), "reference-list-alphabetical-order");
+});
+
+test("„Ärzte“ sorts with A and „Özdemir“ with O (ä = a, ö = o, ü = u; not ae, oe, ue)", () => {
+  noFindings(referenceList([
+    entryBy("Aeschbach, C."), entryBy("Ärzte, B."), entryBy("Oexle, D."), entryBy("Özdemir, A."), entryBy("Übel, F."), entryBy("Uebel, E."),
+  ]), "reference-list-alphabetical-order");
+});
+
+test("an entry sorted as if „Ä“ were „Ae“ is a Finding on its surname, naming the entry it belongs before", () => {
+  const text = referenceList([entryBy("Ärzte, B."), entryBy("Aeschbach, C.")]);
+  const finding = onlyFinding(text, "reference-list-alphabetical-order", "Aeschbach");
+  assert.match(finding.message, /„Aeschbach“.*vor „Ärzte“/);
+});
+
+test("„Özdemir“ before „Ohm“ is a Finding", () => {
+  onlyFinding(referenceList([entryBy("Özdemir, A."), entryBy("Ohm, B.")]), "reference-list-alphabetical-order", "Ohm");
+});
+
+test("a particle written as part of the surname counts for sorting: „von Goethe“ sorts under V (Heidelberg 2020)", () => {
+  noFindings(referenceList([entryBy("Streefkerk, R."), entryBy("von Goethe, J. W.", "1810")]), "reference-list-alphabetical-order");
+  onlyFinding(referenceList([entryBy("von Goethe, J. W.", "1810"), entryBy("Streefkerk, R.")]), "reference-list-alphabetical-order", "Streefkerk");
+});
+
+test("a single author comes before the same author with co-authors, and older works come first (Heidelberg 2020)", () => {
+  const ordered = [
+    "Jacoby, L. L. (1983a). Perceptual enhancement: Persistent effects of an experience. Journal of Experimental Psychology: Learning, Memory, and Cognition, 9(1), 21–38. https://doi.org/10.1037/0278-7393.9.1.21",
+    "Jacoby, L. L. (1983b). Remembering the data: Analyzing interactive processes in reading. Journal of Verbal Learning and Verbal Behavior, 22(5), 485–508.",
+    entryBy("Müller, A.", "2021"),
+    entryBy("Müller, A., & Schäfer, B.", "2019"),
+    entryBy("Müller, A., & Schäfer, B.", "2020"),
+  ];
+  noFindings(referenceList(ordered), "reference-list-alphabetical-order");
+  const swapped = [ordered[0], ordered[1], ordered[2], ordered[4], ordered[3]];
+  onlyFinding(referenceList(swapped), "reference-list-alphabetical-order", "Müller", 2);
+});
