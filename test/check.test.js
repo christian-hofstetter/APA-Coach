@@ -14,45 +14,45 @@ test("checking Pasted text produces Rule results", () => {
   const { rules } = check(PASTED_TEXT);
   assert.ok(rules.length > 0);
   for (const rule of rules) {
-    assert.ok(["pass", "fail", "review", "warn"].includes(rule.status), `${rule.rule}: ${rule.status}`);
+    assert.ok(["pass", "fail", "review", "warn"].includes(rule.status), `${rule.id}: ${rule.status}`);
   }
 });
 
 test("a citation with „and“ inside parentheses fails the ampersand Rule", () => {
-  const ampersandStatus = (text) => check(text).rules.find((rule) => rule.rule === "Citation ampersand").status;
+  const ampersandStatus = (text) => check(text).rules.find((rule) => rule.id === "citation-ampersand").status;
   assert.equal(ampersandStatus(PASTED_TEXT), "pass");
   assert.equal(ampersandStatus(PASTED_TEXT.replace("(Smith & Jones, 2020)", "(Smith and Jones, 2020)")), "fail");
 });
 
-test("Pasted text with a reference list heading runs every citation and reference Rule", () => {
-  const names = check(PASTED_TEXT).rules.map((rule) => rule.rule).sort();
-  assert.deepEqual(names, [
-    "Citation ampersand",
-    "Citation comma",
-    "Citation et al. format",
-    "Citation multiple sources",
-    "Citation no-date format",
-    "Citation page format",
-    "Citation year suffix",
-    "In-text citations",
-    "Personal communication",
-    "Reference DOI format",
-    "Reference DOI/URL",
-    "Reference authors",
-    "Reference completeness",
-    "Reference forbidden phrases",
-    "Reference italics",
-    "Reference punctuation",
-    "Reference short link",
-    "Reference title capitalization",
-    "Reference year format",
-    "References alphabetical order",
-    "References page",
-    "Secondary citations",
-    "Unapproved source",
-    "Uncited references",
-    "Unconverted markup symbols",
-    "Unmatched citations",
+test("Pasted text with a reference list heading runs every citation and reference Rule, identified by stable ids", () => {
+  const ids = check(PASTED_TEXT).rules.map((rule) => rule.id).sort();
+  assert.deepEqual(ids, [
+    "citation-ampersand",
+    "citation-comma",
+    "citation-et-al",
+    "citation-multiple-sources",
+    "citation-no-date",
+    "citation-page-format",
+    "citation-year-suffix",
+    "in-text-citations",
+    "personal-communication",
+    "reference-authors",
+    "reference-completeness",
+    "reference-doi-format",
+    "reference-doi-or-url",
+    "reference-forbidden-phrases",
+    "reference-italics",
+    "reference-list-alphabetical-order",
+    "reference-list-heading",
+    "reference-punctuation",
+    "reference-short-link",
+    "reference-title-capitalization",
+    "reference-year-format",
+    "secondary-citations",
+    "unapproved-source",
+    "uncited-references",
+    "unconverted-markup",
+    "unmatched-citations",
   ]);
 });
 
@@ -64,6 +64,17 @@ test("the same Pasted text always gives an identical CheckResult", () => {
 });
 
 test("Windows line endings give the same Rule results as plain newlines", () => {
-  const statuses = (text) => check(text).rules.map((rule) => [rule.rule, rule.status]);
+  const statuses = (text) => check(text).rules.map((rule) => [rule.id, rule.status]);
   assert.deepEqual(statuses(PASTED_TEXT.replace(/\n/g, "\r\n")), statuses(PASTED_TEXT));
+});
+
+test("every Rule in a CheckResult has German display text in the string table", () => {
+  const { rules: ruleTexts } = require("../src/strings/de");
+  const withoutHeading = "Schlaf fördert das Gedächtnis (Müller & Schäfer, 2020).";
+  for (const text of [PASTED_TEXT, withoutHeading]) {
+    for (const rule of check(text).rules) {
+      assert.ok(ruleTexts[rule.id], `no string table entry for ${rule.id}`);
+      assert.ok(ruleTexts[rule.id].name.length > 0, `no name for ${rule.id}`);
+    }
+  }
 });

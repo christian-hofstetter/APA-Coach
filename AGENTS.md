@@ -16,7 +16,7 @@ Every check is a plain function that receives the `extracted` object (see below)
 
 ```js
 function checkMyNewRule(extracted) {
-  const rule = "My new rule";  // must match the label shown in the UI
+  const id = "my-new-rule";  // stable Rule id: kebab-case, never changes once released
   const expected = "APA expects ...";
 
   // Your logic here. Use extracted.paragraphs.
@@ -24,7 +24,7 @@ function checkMyNewRule(extracted) {
   const status = failed ? "fail" : "pass";
 
   return {
-    rule,
+    id,
     status,                       // "pass" | "fail" | "review"
     passed: status === "pass",
     expected,
@@ -54,9 +54,9 @@ function checkMyNewRule(extracted) {
 
 For checks that iterate over paragraphs, use the helper `getParagraphsByRole(extracted, role)` (roles: `"body"`, `"heading"`, `"blank"`). Use `finishCheck(...)` to build the return value — it computes `status`, `matched`, etc. automatically from your `failures` and `unknowns` arrays. Look at `checkReferenceYear` or `checkReferenceDOIFormat` for a worked example.
 
-### 2. Add how-to-fix steps in `getHowToFix`
+### 2. Add the Rule's text to the German string table
 
-If your check can fail, add a branch to the `getHowToFix(rule)` function that returns an array of step-by-step fix instructions. Match on the same `rule` string you used in step 1.
+All user-facing text lives in `src/strings/de.js`. Add an entry under `rules` keyed by the Rule id from step 1, with its German `name` (the card title), its `category` (`"citations"`, `"references"` or `"other"`), its `howToFix` steps and, optionally, a wrong/right `example`. The comment at the top of that file explains each field. `getHowToFix(id)` reads the steps from there. Never compare against a Rule's display name: code and tests use the id.
 
 ### 3. Register the check in `checkApaFormatting`
 

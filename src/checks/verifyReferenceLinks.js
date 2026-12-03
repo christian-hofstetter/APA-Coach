@@ -323,7 +323,7 @@ export async function verifyReferenceLinks(referenceGroups, externalSignal) {
   }
 
   return {
-    rule: "Reference link verification",
+    id: "reference-link-verification",
     status,
     passed: status === "pass",
     expected:

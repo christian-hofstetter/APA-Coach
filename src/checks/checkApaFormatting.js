@@ -1,3 +1,5 @@
+const { ruleText } = require("../strings/de");
+
 const BARE_URL_ISSUE = "One or more entries appear to be bare URLs with no author, title, or year. APA references must include the author, publication year, title, and source — a URL alone is not a complete reference.";
 const APA_DOIS_URLS_RESOURCE = {
   label: "APA Style DOIs and URLs",
@@ -72,7 +74,7 @@ const UNAPPROVED_DOMAINS = [
   "zeepedia.com",
 ];
 
-function finishCheck(rule, expectedText, foundText, applicableParagraphs, failures, unknowns, details, howToFix = [], resources = []) {
+function finishCheck(id, expectedText, foundText, applicableParagraphs, failures, unknowns, details, howToFix = [], resources = []) {
   const checked = applicableParagraphs.length - unknowns.length;
   const matched = checked - failures.length;
   let status = "pass";
@@ -85,7 +87,7 @@ function finishCheck(rule, expectedText, foundText, applicableParagraphs, failur
   }
 
   return {
-    rule,
+    id,
     status,
     passed: status === "pass",
     expected: expectedText,
@@ -155,241 +157,9 @@ function getBodyText(extracted, referencesHeading) {
     .join("\n");
 }
 
-function getHowToFix(rule) {
-  if (rule === "Unconverted markup symbols") {
-    return [
-      "These symbols are markdown formatting codes — they work in apps like Notion or GitHub but not in Word.",
-      "Remove the asterisks or underscores and apply formatting directly in Word instead.",
-      "To italicize: select the text, delete the surrounding * symbols, then press Ctrl+I (Cmd+I on Mac).",
-      "To bold: select the text, delete the surrounding ** symbols, then press Ctrl+B (Cmd+B on Mac).",
-    ];
-  }
-
-  if (rule === "Unapproved source") {
-    return [
-      "This source is on AIU's list of websites not approved for academic use.",
-      "Replace it with a peer-reviewed article, textbook, or credible institutional source.",
-      "Search your library database (ProQuest, EBSCOhost) for a credible alternative on the same topic.",
-    ];
-  }
-
-  if (rule === "In-text citations") {
-    return [
-      "Add an in-text citation every time you use information from a source.",
-      "Parenthetical format: place (Author, Year) at the end of the sentence before the period.",
-      "Narrative format: use Author (Year) at the start of the sentence.",
-    ];
-  }
-
-  if (rule === "Citation comma") {
-    return [
-      "APA citations require a comma between the author name and the year.",
-      "Parenthetical: (Li, 2024) not (Li 2024); (Smith et al., 2022) not (Smith et al 2022).",
-      "Narrative: Smith et al. (2023) not Smith et al. (2023,) — no comma after the year.",
-    ];
-  }
-
-  if (rule === "Citation alphabetical order") {
-    return [
-      "Within one parenthetical, sort the sources alphabetically by the first author's last name (or by title for a no-author source).",
-      "If the same author appears more than once, list their works in order by year: (Smith, 2020, 2023).",
-      "Use the corrected order shown for each citation listed below.",
-    ];
-  }
-
-  if (rule === "Citation title format") {
-    return [
-      "Check the title's formatting (italics or quotation marks) in both the in-text citation and the References entry — they must match.",
-      "Select the entire title in the citation and reapply the formatting so it's consistent from start to finish, not partially applied.",
-    ];
-  }
-
-  if (rule === "Uncited references") {
-    return [
-      "For each reference listed, find where you used that source and add an in-text citation.",
-      "Parenthetical format: place (Author, Year) at the end of the sentence before the period.",
-      "Narrative format: use Author (Year) at the start of the sentence.",
-      "Note: abbreviated organization names (e.g., APA) may not be detected automatically — check those manually.",
-    ];
-  }
-
-  if (rule === "Unmatched citations") {
-    return [
-      "For each citation listed, add a matching entry to your References page.",
-      "Each APA reference starts with the author's last name and the publication year.",
-      "Use a citation generator or your library database to format the full reference entry.",
-      "Note: if your citation uses 'et al.' (e.g., Smith et al., 2022), make sure the reference entry starts with the same first author's last name.",
-      "Note: abbreviated organization names (e.g., APA) may not be detected automatically — check those manually.",
-    ];
-  }
-
-  if (rule === "Reference short link") {
-    return [
-      "Go to the website and navigate to the specific article or page you used.",
-      "Copy the full URL from your browser's address bar — it should include a path after the domain.",
-      "Replace the short domain link in your reference with the full URL.",
-      "If you can't find the original page, use a search engine to locate the article and copy its direct URL.",
-    ];
-  }
-
-  if (rule === "Reference DOI/URL") {
-    return [
-      "For each reference listed, find and add its DOI or URL.",
-      "DOI format: https://doi.org/10.xxxx/xxxxx — find it on the article's page or via doi.org.",
-      "If no DOI exists, add the URL of the publisher's page or database where you accessed the source.",
-      "Note: some older books and sources do not have a DOI or URL — those may be flagged incorrectly.",
-    ];
-  }
-
-  if (rule === "References alphabetical order") {
-    return [
-      "Sort all references A–Z by the first author's last name.",
-      "If two entries share the same first author, sort by the second author's last name, then by year.",
-      "Group authors (e.g., organizations) sort by the first word of their name.",
-    ];
-  }
-
-  if (rule === "References page") {
-    return [
-      "Add a new page at the end of the document titled 'References'.",
-      "Center the word 'References' at the top of the page.",
-      "Use a hanging indent for each reference entry.",
-    ];
-  }
-
-  if (rule === "Reference authors") {
-    return [
-      "List author names in Last, F. M. format — last name first, then initials with a period after each initial.",
-      "Use only initials, not full first or middle names: write \"Smith, J. A.\" not \"Smith, Jane Ann\".",
-      "Each initial must be followed by a period and a space: \"J. R.\" not \"JR\" or \"J R\".",
-      "Last names use normal title case — capitalize only the first letter: \"Hallett\" not \"HALLETT\".",
-      "Separate two authors with \", & \" — use \"&\" not \"and\".",
-      "For 3–20 authors, list all of them separated by commas, with \"&\" before the last.",
-      "For 21+ authors, list the first 19, then an ellipsis (…), then the last author.",
-      "Do not use \"et al.\" in a reference entry — \"et al.\" is only for in-text citations.",
-    ];
-  }
-
-  if (rule === "Reference title capitalization") {
-    return [
-      "Capitalize the first letter of the first word of the title.",
-      "Capitalize the first letter of the first word of the subtitle (after the colon).",
-      "Example — correct: \"The effects of social media on academic performance\"",
-      "Example — incorrect: \"The Effects of Social Media on Academic Performance\"",
-      "Proper nouns (names of people, places, organizations, brands) stay capitalized: \"Facebook\", \"United States\", \"COVID-19\".",
-      "Note: This check may flag titles containing correctly capitalized proper nouns (e.g., \"African American\"), and may miss titles where every word is capitalized with no lowercase words in between. When in doubt, review manually.",
-    ];
-  }
-
-  if (rule === "Reference year format") {
-    return [
-      "Place the publication year in parentheses immediately after the author(s): Smith, J. A. (2020).",
-      "Follow the closing parenthesis with a period: (2020). Title…",
-      "If there is no date, write (n.d.) — lowercase, with periods after each letter.",
-    ];
-  }
-
-  if (rule === "Reference italics") {
-    return [
-      "Book, report, and standalone work titles should be italicized.",
-      "Journal article and book chapter titles should NOT be italicized — remove any italic formatting.",
-      "For journal articles: italicize only the journal name and volume number. The issue number in parentheses and page range should not be italic.",
-      "Write journal titles in full — do not abbreviate: \"International Journal of Information and Learning Technology\", not \"Int. J. Inf. Learn. Technol.\"",
-      "In Word, select the text and press Ctrl+I (Cmd+I on Mac) to toggle italic.",
-    ];
-  }
-
-  if (rule === "Reference punctuation") {
-    return [
-      "Check for the volume, issue, and page numbers for each article.",
-      "If an article has a volume, issue, and pages: Journal Title, 11(1), 99–110.",
-      "If an article does not have an issue number: Journal Title, 11, 99–110.",
-      "If an article has an article number instead of pages: Journal Title, 11(1), Article e0306639.",
-      "Journal page ranges do not use \"p.\" or \"pp.\" — write the page range directly: 45–67, not pp. 45–67.",
-      "If there is an issue number, write volume and issue with no space: 15(3) not 15 (3).",
-      "Use an en dash (–) for page ranges, not a hyphen (-).",
-    ];
-  }
-
-  if (rule === "Reference DOI format") {
-    return [
-      "DOIs must be formatted as full URLs: https://doi.org/10.xxxx/xxxxx",
-      "A bare DOI (e.g., 10.1007/xxxxx) must be preceded by https://doi.org/ — write https://doi.org/10.1007/xxxxx",
-      "Do not use the old \"doi:\" prefix — replace it with \"https://doi.org/\".",
-      "Do not use \"http://dx.doi.org/\" — use \"https://doi.org/\" instead.",
-    ];
-  }
-
-  if (rule === "Reference forbidden phrases") {
-    return [
-      "APA does not use \"Available at\" before a URL — write the URL directly without that phrase.",
-      "APA does not require an access date for most sources — remove \"accessed\" and the date that follows.",
-      "Example: instead of \"Available at: https://example.com (accessed July 10, 2024)\" write just \"https://example.com\"",
-    ];
-  }
-
-  if (rule === "Citation ampersand") {
-    return [
-      "Inside parenthetical citations, use \"&\" between author names: (Smith & Jones, 2020).",
-      "In narrative citations (outside parentheses), spell out \"and\": Smith and Jones (2020) found…",
-    ];
-  }
-
-  if (rule === "Citation et al. format") {
-    return [
-      "Write \"et al.\" with a period after \"al\" and no period after \"et\": et al.",
-      "Do not write \"et. al.\", \"et al\", \"etal\", or \"et. al\".",
-      "\"et al.\" is used in citations when a work has 3 or more authors.",
-    ];
-  }
-
-  if (rule === "Citation no-date format") {
-    return [
-      "When a source has no date, write \"n.d.\" — lowercase, with a period after each letter.",
-      "Do not write \"N.D.\", \"n.d\", \"nd\", or \"no date\".",
-      "Example: (Smith, n.d.) or Smith (n.d.).",
-    ];
-  }
-
-  if (rule === "Citation page format") {
-    return [
-      "Use \"p.\" for a single page and \"pp.\" for a page range in citations.",
-      "Do not use \"pg.\" or \"pgs.\" — these are not APA format.",
-      "Example: (Smith, 2020, p. 45) or (Smith, 2020, pp. 45–47).",
-    ];
-  }
-
-  if (rule === "Citation multiple sources") {
-    return [
-      "When citing multiple sources in one parenthetical, separate them with a semicolon: (Jones, 2021; Smith, 2020).",
-      "List multiple sources in alphabetical order by the first author's last name.",
-    ];
-  }
-
-  if (rule === "Citation year suffix") {
-    return [
-      "When you cite two works by the same author(s) published in the same year, add a letter suffix: (Smith, 2020a) and (Smith, 2020b).",
-      "Make sure the same suffix appears in both the in-text citation and the reference entry.",
-    ];
-  }
-
-  if (rule === "Personal communication") {
-    return [
-      "Personal communications (interviews, emails, conversations) are cited in the text only — do not add them to the References list.",
-      "Format: (F. M. Last, personal communication, Month Day, Year) — use the person's full initials and last name.",
-      "Example: (J. A. Smith, personal communication, March 15, 2024).",
-    ];
-  }
-
-  if (rule === "Reference completeness") {
-    return [
-      "If any entries are bare URLs: replace each URL-only line with a full APA reference. A complete reference includes the author's last name and initials, publication year in parentheses, title of the work, and the URL or DOI.",
-      "Example: Smith, J. A. (2023). Title of article. Site Name. https://www.example.com/article",
-      "If an entry looks split across two paragraphs, merge it back into a single reference entry.",
-    ];
-  }
-
-  return [];
+// How-to-fix steps live in the string table, keyed by Rule id.
+function getHowToFix(id) {
+  return ruleText(id).howToFix;
 }
 
 function isReferencesHeading(paragraph) {
@@ -853,7 +623,7 @@ function checkReferencesPage(extracted) {
   const isSynthetic = referencesHeading && referencesHeading.synthetic;
 
   return {
-    rule: "References page",
+    id: "reference-list-heading",
     status,
     passed: status === "pass",
     expected: "APA requires a References section at the end of the document with the heading 'References'.",
@@ -875,7 +645,7 @@ function checkReferencesPage(extracted) {
       status === "pass"
         ? [`Detected References heading at paragraph ${referencesHeading.index}.`]
         : ["No References heading was detected near the end of the document."],
-    howToFix: status === "fail" ? getHowToFix("References page") : [],
+    howToFix: status === "fail" ? getHowToFix("reference-list-heading") : [],
     resources: status === "fail" ? [APA_REFERENCES_PAGE_SCRIBBR_RESOURCE] : [],
   };
 }
@@ -886,7 +656,7 @@ function checkReferenceCompleteness(extracted, referencesHeading) {
   const status = issues.length > 0 ? "fail" : "pass";
 
   return {
-    rule: "Reference completeness",
+    id: "reference-completeness",
     status,
     passed: status === "pass",
     expected: "APA requires each reference entry to include the author, publication year, title, and source — not a bare URL or a fragment split across paragraphs.",
@@ -906,13 +676,13 @@ function checkReferenceCompleteness(extracted, referencesHeading) {
         : `Completeness issues detected: ${issues.length}`,
     applicableParagraphs: referenceParagraphs.length,
     details: issues,
-    howToFix: status === "fail" ? getHowToFix("Reference completeness") : [],
+    howToFix: status === "fail" ? getHowToFix("reference-completeness") : [],
     resources: [],
   };
 }
 
 function checkInlineCitations(extracted, referencesHeading) {
-  const rule = "In-text citations";
+  const id = "in-text-citations";
   const expected = "Each source used in the paper should have an in-text citation.";
 
   const allText = extracted.paragraphs
@@ -923,7 +693,7 @@ function checkInlineCitations(extracted, referencesHeading) {
 
   if (citationKeys.length > 0) {
     return {
-      rule, status: "pass", passed: true,
+      id, status: "pass", passed: true,
       expected, expectedText: expected,
       foundText: `APA Coach found ${citationKeys.length} in-text citation(s) in the document.`,
       applicable: citationKeys.length, checked: citationKeys.length, matched: citationKeys.length,
@@ -938,7 +708,7 @@ function checkInlineCitations(extracted, referencesHeading) {
 
   if (substantiveCount <= 2) {
     return {
-      rule, status: "review", passed: false,
+      id, status: "review", passed: false,
       expected, expectedText: expected,
       foundText: "APA Coach did not find enough content to check for in-text citations.",
       applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
@@ -947,12 +717,12 @@ function checkInlineCitations(extracted, referencesHeading) {
   }
 
   return {
-    rule, status: "fail", passed: false,
+    id, status: "fail", passed: false,
     expected, expectedText: expected,
     foundText: "APA Coach did not find any in-text citations. If you used sources, add (Author, Year) citations throughout the body.",
     applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
     found: "No in-text citations found", applicableParagraphs: 0,
-    details: [], howToFix: getHowToFix(rule), resources: [INLINE_CITATIONS_APA_RESOURCE, INLINE_CITATIONS_OWL_RESOURCE],
+    details: [], howToFix: getHowToFix(id), resources: [INLINE_CITATIONS_APA_RESOURCE, INLINE_CITATIONS_OWL_RESOURCE],
   };
 }
 
@@ -967,7 +737,7 @@ function checkUncitedReferences(extracted, referencesHeading) {
 
   if (referenceKeys.length === 0) {
     return {
-      rule: "Uncited references",
+      id: "uncited-references",
       status: "review",
       passed: false,
       expected: "Each reference should have at least one matching in-text citation.",
@@ -986,7 +756,7 @@ function checkUncitedReferences(extracted, referencesHeading) {
   const status = uncited.length === 0 ? "pass" : bodyHasCitations ? "fail" : "review";
 
   return {
-    rule: "Uncited references",
+    id: "uncited-references",
     status,
     passed: status === "pass",
     expected: "Each reference should have at least one matching in-text citation.",
@@ -1005,7 +775,7 @@ function checkUncitedReferences(extracted, referencesHeading) {
     found: status === "pass" ? "All references cited" : `${uncited.length} reference(s) appear uncited`,
     applicableParagraphs: entryParagraphs.length,
     details: uncited.map((key) => `No citation found for: "${key.preview}"`),
-    howToFix: status === "fail" ? getHowToFix("Uncited references") : [],
+    howToFix: status === "fail" ? getHowToFix("uncited-references") : [],
     resources: [],
     missingItems: status === "fail" ? uncited.map((key) => key.preview) : [],
     missingItemsLabel: "References that appear uncited:",
@@ -1024,7 +794,7 @@ function checkUnmatchedCitations(extracted, referencesHeading) {
 
   if (citationKeys.length === 0) {
     return {
-      rule: "Unmatched citations",
+      id: "unmatched-citations",
       status: "review",
       passed: false,
       expected: "Each in-text citation should have a matching entry in the References list.",
@@ -1039,7 +809,7 @@ function checkUnmatchedCitations(extracted, referencesHeading) {
 
   if (referenceKeys.length === 0) {
     return {
-      rule: "Unmatched citations",
+      id: "unmatched-citations",
       status: "review",
       passed: false,
       expected: "Each in-text citation should have a matching entry in the References list.",
@@ -1063,7 +833,7 @@ function checkUnmatchedCitations(extracted, referencesHeading) {
   });
 
   return {
-    rule: "Unmatched citations",
+    id: "unmatched-citations",
     status,
     passed: status === "pass",
     expected: "Each in-text citation should have a matching entry in the References list.",
@@ -1080,7 +850,7 @@ function checkUnmatchedCitations(extracted, referencesHeading) {
     found: status === "pass" ? "All citations matched" : `${unmatched.length} citation(s) unmatched`,
     applicableParagraphs: entryParagraphs.length,
     details,
-    howToFix: status === "fail" ? getHowToFix("Unmatched citations") : [],
+    howToFix: status === "fail" ? getHowToFix("unmatched-citations") : [],
     resources: [],
     missingItems: status === "fail" ? details : [],
     missingItemsLabel: "Citations with no matching reference:",
@@ -1112,7 +882,7 @@ function isQuotedSpan(text, startIdx, endIdx) {
 // "Reference italics" check is what flags a wrongly-italicized reference.
 // Returns null (not a pass) when the paper has no no-author citations to check.
 function checkCitationTitleFormat(extracted, referencesHeading) {
-  const rule = "Citation title format";
+  const id = "citation-title-format";
   const expected = "A no-author citation's title formatting (italics or quotation marks) must be consistent with how the title is formatted in its reference entry.";
   const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
   const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
@@ -1199,7 +969,7 @@ function checkCitationTitleFormat(extracted, referencesHeading) {
 
   if (issues.length === 0) {
     return {
-      rule, status: "pass", passed: true, expected, expectedText: expected,
+      id, status: "pass", passed: true, expected, expectedText: expected,
       foundText: "No-author citation title formatting matches the reference entries.",
       applicable, checked: applicable, matched: applicable, failed: 0, unknown: 0,
       found: "Citation title formatting consistent", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
@@ -1207,12 +977,12 @@ function checkCitationTitleFormat(extracted, referencesHeading) {
   }
 
   return {
-    rule, status: "fail", passed: false, expected, expectedText: expected,
+    id, status: "fail", passed: false, expected, expectedText: expected,
     foundText: `${issues.length} of ${applicable} no-author citation${applicable === 1 ? "" : "s"} don't match their reference entry's title formatting.`,
     applicable, checked: applicable, matched: applicable - issues.length,
     failed: issues.length, unknown: 0, found: `${issues.length} citation title format issue(s)`,
     applicableParagraphs: 0, details: issues,
-    howToFix: getHowToFix(rule), resources: [],
+    howToFix: getHowToFix(id), resources: [],
   };
 }
 
@@ -1222,7 +992,7 @@ function checkReferenceDOIs(extracted, referencesHeading) {
 
   if (entryParagraphs.length === 0) {
     return {
-      rule: "Reference DOI/URL",
+      id: "reference-doi-or-url",
       status: "review",
       passed: false,
       expected: "APA 7th edition requires a DOI or URL for most sources.",
@@ -1252,7 +1022,7 @@ function checkReferenceDOIs(extracted, referencesHeading) {
   ];
 
   return {
-    rule: "Reference DOI/URL",
+    id: "reference-doi-or-url",
     status,
     passed: status === "pass",
     expected: "APA 7th edition requires a DOI or URL for most sources.",
@@ -1269,7 +1039,7 @@ function checkReferenceDOIs(extracted, referencesHeading) {
     found: status === "pass" ? "All references have DOI/URL" : `${missingGroups.length} reference(s) missing DOI/URL`,
     applicableParagraphs: entryParagraphs.length,
     details: missingItems.map((item) => `Issue: "${item}"`),
-    howToFix: status === "fail" ? getHowToFix("Reference DOI/URL") : [],
+    howToFix: status === "fail" ? getHowToFix("reference-doi-or-url") : [],
     resources: status === "fail" ? [APA_DOIS_URLS_RESOURCE] : [],
     missingItems: status === "fail" ? missingItems : [],
     missingItemsLabel: "References missing a visible DOI or URL:",
@@ -1277,7 +1047,7 @@ function checkReferenceDOIs(extracted, referencesHeading) {
 }
 
 function checkUnconvertedMarkup(extracted, referencesHeading) {
-  const rule = "Unconverted markup symbols";
+  const id = "unconverted-markup";
   const expected = "All formatting should use Word's built-in styles — not markdown symbols like *asterisks* or **double asterisks**.";
 
   // For reference paragraphs, use merged entries so split references show as one unit
@@ -1317,8 +1087,8 @@ function checkUnconvertedMarkup(extracted, referencesHeading) {
       : "No unconverted markdown symbols found.";
 
   return {
-    ...finishCheck(rule, expected, foundText, applicableParagraphs, failures, [], details,
-      getHowToFix(rule), []),
+    ...finishCheck(id, expected, foundText, applicableParagraphs, failures, [], details,
+      getHowToFix(id), []),
     missingItems: missingItems.length > 0 ? missingItems : [],
     missingItemsLabel: missingItems.length > 0 ? "Paragraphs with markup symbols:" : "",
   };
@@ -1330,7 +1100,7 @@ function checkReferenceShortLinks(extracted, referencesHeading) {
 
   if (groups.length === 0) {
     return {
-      rule: "Reference short link",
+      id: "reference-short-link",
       status: "review", passed: false,
       expected: "Each reference URL should link directly to the specific article or page, not just the website homepage.",
       expectedText: "Each reference URL should link directly to the specific article or page, not just the website homepage.",
@@ -1350,7 +1120,7 @@ function checkReferenceShortLinks(extracted, referencesHeading) {
   );
 
   return {
-    rule: "Reference short link",
+    id: "reference-short-link",
     status, passed: status === "pass",
     expected: "Each reference URL should link directly to the specific article or page, not just the website homepage.",
     expectedText: "Each reference URL should link directly to the specific article or page, not just the website homepage.",
@@ -1363,7 +1133,7 @@ function checkReferenceShortLinks(extracted, referencesHeading) {
     found: status === "pass" ? "No short links detected" : `${shortLinkGroups.length} reference(s) use a domain-only URL`,
     applicableParagraphs: referenceParagraphs.length,
     details: missingItems.map((item) => `Short link: "${item}"`),
-    howToFix: status === "fail" ? getHowToFix("Reference short link") : [],
+    howToFix: status === "fail" ? getHowToFix("reference-short-link") : [],
     resources: [],
     missingItems: status === "fail" ? missingItems : [],
     missingItemsLabel: "References with domain-only URLs:",
@@ -1386,14 +1156,14 @@ function groupHasUnapprovedSource(group) {
 }
 
 function checkUnapprovedSources(extracted, referencesHeading) {
-  const rule = "Unapproved source";
+  const id = "unapproved-source";
   const expected = "References must use sources approved for academic use at AIU.";
   const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
   const groups = groupReferenceEntries(referenceParagraphs);
 
   if (groups.length === 0) {
     return {
-      rule, status: "review", passed: false,
+      id, status: "review", passed: false,
       expected, expectedText: expected,
       foundText: "APA Coach could not find any reference entries to check.",
       applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
@@ -1409,7 +1179,7 @@ function checkUnapprovedSources(extracted, referencesHeading) {
   );
 
   return {
-    rule, status, passed: status === "pass",
+    id, status, passed: status === "pass",
     expected, expectedText: expected,
     foundText: status === "pass"
       ? `All ${groups.length} references appear to use approved sources.`
@@ -1419,7 +1189,7 @@ function checkUnapprovedSources(extracted, referencesHeading) {
     found: status === "pass" ? "No unapproved sources detected" : `${badGroups.length} unapproved source(s) found`,
     applicableParagraphs: referenceParagraphs.length,
     details: missingItems.map((item) => `Unapproved source: "${item}"`),
-    howToFix: status === "fail" ? getHowToFix(rule) : [],
+    howToFix: status === "fail" ? getHowToFix(id) : [],
     resources: [],
     missingItems: status === "fail" ? missingItems : [],
     missingItemsLabel: "References using unapproved sources:",
@@ -1429,14 +1199,14 @@ function checkUnapprovedSources(extracted, referencesHeading) {
 // ─── Phase 2: Reference facet checks ────────────────────────────────────────
 
 function checkReferenceAuthors(extracted, referencesHeading) {
-  const rule = "Reference authors";
+  const id = "reference-authors";
   const expected = 'APA requires authors in "Last, F. M." format with "&" (not "and") before the final author.';
   const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
   const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
 
   if (entryParagraphs.length === 0) {
     return {
-      rule, status: "review", passed: false, expected, expectedText: expected,
+      id, status: "review", passed: false, expected, expectedText: expected,
       foundText: "APA Coach could not find reference entries to check author formatting.",
       applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
       found: "No references found", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
@@ -1568,22 +1338,22 @@ function checkReferenceAuthors(extracted, referencesHeading) {
         : "Reference author formatting appears correct.";
 
   return {
-    ...finishCheck(rule, expected, foundText, entryParagraphs, failures, unknowns, details,
-      getHowToFix(rule), [APA_AUTHORS_RESOURCE]),
+    ...finishCheck(id, expected, foundText, entryParagraphs, failures, unknowns, details,
+      getHowToFix(id), [APA_AUTHORS_RESOURCE]),
     missingItems: missingItems.length > 0 ? missingItems : [],
     missingItemsLabel: missingItems.length > 0 ? "Author formatting issues:" : "",
   };
 }
 
 function checkReferenceYear(extracted, referencesHeading) {
-  const rule = "Reference year format";
+  const id = "reference-year-format";
   const expected = "APA requires the year in parentheses followed by a period: (2020). Title…";
   const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
   const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
 
   if (entryParagraphs.length === 0) {
     return {
-      rule, status: "review", passed: false, expected, expectedText: expected,
+      id, status: "review", passed: false, expected, expectedText: expected,
       foundText: "No reference entries found.",
       applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
       found: "No references", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
@@ -1643,22 +1413,22 @@ function checkReferenceYear(extracted, referencesHeading) {
         : "Reference year formatting appears correct.";
 
   return {
-    ...finishCheck(rule, expected, foundText, entryParagraphs, failures, unknowns, details,
-      getHowToFix(rule), [APA_REFERENCE_FORMAT_RESOURCE]),
+    ...finishCheck(id, expected, foundText, entryParagraphs, failures, unknowns, details,
+      getHowToFix(id), [APA_REFERENCE_FORMAT_RESOURCE]),
     missingItems: missingItems.length > 0 ? missingItems : [],
     missingItemsLabel: missingItems.length > 0 ? "References with year format issues:" : "",
   };
 }
 
 function checkReferenceTitleCapitalization(extracted, referencesHeading) {
-  const rule = "Reference title capitalization";
+  const id = "reference-title-capitalization";
   const expected = "APA requires sentence case for reference titles — capitalize only the first word, the first word after a colon, and proper nouns.";
   const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
   const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
 
   if (entryParagraphs.length === 0) {
     return {
-      rule, status: "review", passed: false, expected, expectedText: expected,
+      id, status: "review", passed: false, expected, expectedText: expected,
       foundText: "No reference entries found.",
       applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
       found: "No references", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
@@ -1741,15 +1511,15 @@ function checkReferenceTitleCapitalization(extracted, referencesHeading) {
         : "Reference title capitalization appears correct.";
 
   return {
-    ...finishCheck(rule, expected, foundText, entryParagraphs, failures, unknowns, details,
-      getHowToFix(rule), [APA_REFERENCE_FORMAT_RESOURCE]),
+    ...finishCheck(id, expected, foundText, entryParagraphs, failures, unknowns, details,
+      getHowToFix(id), [APA_REFERENCE_FORMAT_RESOURCE]),
     missingItems: missingItems.length > 0 ? missingItems : [],
     missingItemsLabel: missingItems.length > 0 ? "Titles to review:" : "",
   };
 }
 
 function checkReferenceItalics(extracted, referencesHeading) {
-  const rule = "Reference italics";
+  const id = "reference-italics";
   const expected = "APA uses italics in references, but the rules depend on the source type:";
   const expectedItems = [
     "Books and reports: the title should be in italics.",
@@ -1762,7 +1532,7 @@ function checkReferenceItalics(extracted, referencesHeading) {
 
   if (entryParagraphs.length === 0) {
     return {
-      rule, status: "review", passed: false, expected, expectedText: expected, expectedItems,
+      id, status: "review", passed: false, expected, expectedText: expected, expectedItems,
       foundText: "APA Coach could not find reference entries to check italic formatting.",
       applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
       found: "No references found", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
@@ -1852,8 +1622,8 @@ function checkReferenceItalics(extracted, referencesHeading) {
           : "Reference italic formatting appears correct.";
 
   return {
-    ...finishCheck(rule, expected, foundText, entryParagraphs, failures, unknowns, details,
-      getHowToFix(rule), [APA_REFERENCE_FORMAT_RESOURCE]),
+    ...finishCheck(id, expected, foundText, entryParagraphs, failures, unknowns, details,
+      getHowToFix(id), [APA_REFERENCE_FORMAT_RESOURCE]),
     expectedItems,
     missingItems: missingItems.length > 0 ? missingItems : [],
     missingItemsLabel: missingItems.length > 0 ? "References with italic issues:" : "",
@@ -1861,14 +1631,14 @@ function checkReferenceItalics(extracted, referencesHeading) {
 }
 
 function checkReferencesAlphabeticalOrder(extracted, referencesHeading) {
-  const rule = "References alphabetical order";
+  const id = "reference-list-alphabetical-order";
   const expected = "APA requires references to be listed in alphabetical order by the first author's last name.";
   const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
   const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
 
   if (entryParagraphs.length < 2) {
     return {
-      rule, status: "review", passed: false, expected, expectedText: expected,
+      id, status: "review", passed: false, expected, expectedText: expected,
       foundText: entryParagraphs.length === 0
         ? "No reference entries found."
         : "Only one reference entry found — alphabetical order cannot be verified.",
@@ -1910,19 +1680,19 @@ function checkReferencesAlphabeticalOrder(extracted, referencesHeading) {
       ? `Alphabetical order appears correct for ${checkable.length} ${checkable.length === 1 ? "entry" : "entries"}; ${unknowns.length} could not be verified.`
       : "References appear to be in alphabetical order.";
 
-  return finishCheck(rule, expected, foundText, entryParagraphs, failures, unknowns, details,
-    getHowToFix(rule), [APA_REFERENCE_FORMAT_RESOURCE]);
+  return finishCheck(id, expected, foundText, entryParagraphs, failures, unknowns, details,
+    getHowToFix(id), [APA_REFERENCE_FORMAT_RESOURCE]);
 }
 
 function checkReferencePunctuation(extracted, referencesHeading) {
-  const rule = "Reference punctuation";
+  const id = "reference-punctuation";
   const expected = "For journal articles, APA formats the volume, issue, and page range as follows — the issue number in parentheses is only included when present:";
   const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
   const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
 
   if (entryParagraphs.length === 0) {
     return {
-      rule, status: "review", passed: false, expected, expectedText: expected,
+      id, status: "review", passed: false, expected, expectedText: expected,
       foundText: "No reference entries found.",
       applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
       found: "No references", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
@@ -1969,21 +1739,21 @@ function checkReferencePunctuation(extracted, referencesHeading) {
   ];
 
   return {
-    ...finishCheck(rule, expected, foundText, entryParagraphs, failures, unknowns, details,
-      getHowToFix(rule), [APA_REFERENCE_FORMAT_RESOURCE]),
+    ...finishCheck(id, expected, foundText, entryParagraphs, failures, unknowns, details,
+      getHowToFix(id), [APA_REFERENCE_FORMAT_RESOURCE]),
     expectedItems,
   };
 }
 
 function checkReferenceDOIFormat(extracted, referencesHeading) {
-  const rule = "Reference DOI format";
+  const id = "reference-doi-format";
   const expected = 'APA requires DOIs as full URLs: https://doi.org/10.xxxx — not "doi:" or "http://dx.doi.org/".';
   const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
   const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
 
   if (entryParagraphs.length === 0) {
     return {
-      rule, status: "review", passed: false, expected, expectedText: expected,
+      id, status: "review", passed: false, expected, expectedText: expected,
       foundText: "No reference entries found.",
       applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
       found: "No references", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
@@ -2022,19 +1792,19 @@ function checkReferenceDOIFormat(extracted, referencesHeading) {
       ? `${failures.length} reference${failures.length === 1 ? "" : "s"} use an outdated or incorrect DOI format.`
       : "Reference DOI formatting appears correct.";
 
-  return finishCheck(rule, expected, foundText, entryParagraphs, failures, [], details,
-    getHowToFix(rule), [APA_DOI_FORMAT_RESOURCE]);
+  return finishCheck(id, expected, foundText, entryParagraphs, failures, [], details,
+    getHowToFix(id), [APA_DOI_FORMAT_RESOURCE]);
 }
 
 function checkReferenceForbiddenPhrases(extracted, referencesHeading) {
-  const rule = "Reference forbidden phrases";
+  const id = "reference-forbidden-phrases";
   const expected = 'APA references do not use "Available at" or "accessed" — write the URL directly.';
   const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
   const entryParagraphs = getMergedReferenceEntries(referenceParagraphs);
 
   if (entryParagraphs.length === 0) {
     return {
-      rule, status: "review", passed: false, expected, expectedText: expected,
+      id, status: "review", passed: false, expected, expectedText: expected,
       foundText: "No reference entries found.",
       applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
       found: "No references", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
@@ -2059,8 +1829,8 @@ function checkReferenceForbiddenPhrases(extracted, referencesHeading) {
     ? `All ${entryParagraphs.length} references use correct URL phrasing.`
     : `${failures.length} reference${failures.length === 1 ? "" : "s"} use non-APA phrases ("Available at" or "accessed").`;
 
-  return finishCheck(rule, expected, foundText, entryParagraphs, failures, [], details,
-    getHowToFix(rule), []);
+  return finishCheck(id, expected, foundText, entryParagraphs, failures, [], details,
+    getHowToFix(id), []);
 }
 
 // ─── Phase 2.5: Citation facet checks ───────────────────────────────────────
@@ -2077,7 +1847,7 @@ function extractPersonalCommunicationStrings(extracted, referencesHeading) {
 }
 
 function checkPersonalCommunications(extracted, referencesHeading) {
-  const rule = "Personal communication";
+  const id = "personal-communication";
   const expected = "Personal communications use the format: (F. M. Last, personal communication, Month Day, Year).";
   const bodyText = getBodyText(extracted, referencesHeading);
 
@@ -2088,7 +1858,7 @@ function checkPersonalCommunications(extracted, referencesHeading) {
 
   if (found.length === 0) {
     return {
-      rule, status: "pass", passed: true, expected, expectedText: expected,
+      id, status: "pass", passed: true, expected, expectedText: expected,
       foundText: "No personal communication citations found.",
       applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
       found: "No personal communications", applicableParagraphs: 0,
@@ -2122,7 +1892,7 @@ function checkPersonalCommunications(extracted, referencesHeading) {
   const status = failures.length > 0 ? "fail" : "pass";
 
   return {
-    rule, status, passed: status === "pass", expected, expectedText: expected,
+    id, status, passed: status === "pass", expected, expectedText: expected,
     foundText:
       status === "pass"
         ? `${total} personal communication citation${total === 1 ? "" : "s"} found and formatted correctly.`
@@ -2130,12 +1900,12 @@ function checkPersonalCommunications(extracted, referencesHeading) {
     applicable: total, checked: total, matched: passed, failed: failures.length, unknown: 0,
     found: `${total} personal communication(s) found`,
     applicableParagraphs: 0, details,
-    howToFix: status === "fail" ? getHowToFix(rule) : [], resources: [],
+    howToFix: status === "fail" ? getHowToFix(id) : [], resources: [],
   };
 }
 
 function checkCitationAmpersandUsage(extracted, referencesHeading) {
-  const rule = "Citation ampersand";
+  const id = "citation-ampersand";
   const expected = 'Use "&" inside parenthetical citations; spell out "and" in narrative citations.';
   const bodyText = getBodyText(extracted, referencesHeading);
   const issues = [];
@@ -2162,7 +1932,7 @@ function checkCitationAmpersandUsage(extracted, referencesHeading) {
 
   if (issues.length === 0) {
     return {
-      rule, status: "pass", passed: true, expected, expectedText: expected,
+      id, status: "pass", passed: true, expected, expectedText: expected,
       foundText: "Ampersand usage in citations appears correct.",
       applicable: issues.length, checked: issues.length, matched: issues.length,
       failed: 0, unknown: 0, found: "Ampersand usage OK",
@@ -2177,18 +1947,18 @@ function checkCitationAmpersandUsage(extracted, referencesHeading) {
   );
 
   return {
-    rule, status: "fail", passed: false, expected, expectedText: expected,
+    id, status: "fail", passed: false, expected, expectedText: expected,
     foundText: `${issues.length} citation${issues.length === 1 ? "" : "s"} appear to use the wrong form of "and"/"&".`,
     applicable: issues.length, checked: issues.length, matched: 0,
     failed: issues.length, unknown: 0,
     found: `${issues.length} ampersand issue(s)`,
     applicableParagraphs: 0, details,
-    howToFix: getHowToFix(rule), resources: [APA_IN_TEXT_FORMAT_RESOURCE],
+    howToFix: getHowToFix(id), resources: [APA_IN_TEXT_FORMAT_RESOURCE],
   };
 }
 
 function checkCitationEtAl(extracted, referencesHeading) {
-  const rule = "Citation et al. format";
+  const id = "citation-et-al";
   const expected = 'Write "et al." with a period after "al" only — not "et. al.", "et al", or "etal".';
   const bodyText = getBodyText(extracted, referencesHeading);
   const issues = [];
@@ -2212,7 +1982,7 @@ function checkCitationEtAl(extracted, referencesHeading) {
 
   if (issues.length === 0) {
     return {
-      rule, status: "pass", passed: true, expected, expectedText: expected,
+      id, status: "pass", passed: true, expected, expectedText: expected,
       foundText: '"et al." formatting appears correct.',
       applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
       found: "et al. OK", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
@@ -2220,17 +1990,17 @@ function checkCitationEtAl(extracted, referencesHeading) {
   }
 
   return {
-    rule, status: "fail", passed: false, expected, expectedText: expected,
+    id, status: "fail", passed: false, expected, expectedText: expected,
     foundText: `${issues.length} instance${issues.length === 1 ? "" : "s"} of malformed "et al." detected.`,
     applicable: issues.length, checked: issues.length, matched: 0,
     failed: issues.length, unknown: 0, found: `${issues.length} et al. issue(s)`,
     applicableParagraphs: 0, details: issues,
-    howToFix: getHowToFix(rule), resources: [APA_IN_TEXT_FORMAT_RESOURCE],
+    howToFix: getHowToFix(id), resources: [APA_IN_TEXT_FORMAT_RESOURCE],
   };
 }
 
 function checkCitationComma(extracted, referencesHeading) {
-  const rule = "Citation comma";
+  const id = "citation-comma";
   const expected = "APA citations require a comma between the author name and the year: (Author, Year).";
   const bodyText = getBodyText(extracted, referencesHeading);
   const issues = [];
@@ -2267,7 +2037,7 @@ function checkCitationComma(extracted, referencesHeading) {
 
   if (issues.length === 0) {
     return {
-      rule, status: "pass", passed: true, expected, expectedText: expected,
+      id, status: "pass", passed: true, expected, expectedText: expected,
       foundText: "Citation comma formatting appears correct.",
       applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
       found: "Citation commas OK", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
@@ -2275,17 +2045,17 @@ function checkCitationComma(extracted, referencesHeading) {
   }
 
   return {
-    rule, status: "fail", passed: false, expected, expectedText: expected,
+    id, status: "fail", passed: false, expected, expectedText: expected,
     foundText: `${issues.length} citation${issues.length === 1 ? "" : "s"} appear to have a missing or extra comma.`,
     applicable: issues.length, checked: issues.length, matched: 0,
     failed: issues.length, unknown: 0, found: `${issues.length} citation comma issue(s)`,
     applicableParagraphs: 0, details: issues,
-    howToFix: getHowToFix(rule), resources: [APA_IN_TEXT_FORMAT_RESOURCE],
+    howToFix: getHowToFix(id), resources: [APA_IN_TEXT_FORMAT_RESOURCE],
   };
 }
 
 function checkCitationNoDate(extracted, referencesHeading) {
-  const rule = "Citation no-date format";
+  const id = "citation-no-date";
   const expected = 'Write "n.d." — lowercase with periods after each letter — when a source has no date.';
   const bodyText = getBodyText(extracted, referencesHeading);
   const issues = [];
@@ -2312,7 +2082,7 @@ function checkCitationNoDate(extracted, referencesHeading) {
 
   if (issues.length === 0) {
     return {
-      rule, status: "pass", passed: true, expected, expectedText: expected,
+      id, status: "pass", passed: true, expected, expectedText: expected,
       foundText: '"n.d." formatting appears correct.',
       applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
       found: "n.d. OK", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
@@ -2320,17 +2090,17 @@ function checkCitationNoDate(extracted, referencesHeading) {
   }
 
   return {
-    rule, status: "fail", passed: false, expected, expectedText: expected,
+    id, status: "fail", passed: false, expected, expectedText: expected,
     foundText: `${issues.length} instance${issues.length === 1 ? "" : "s"} of incorrectly formatted "n.d." detected.`,
     applicable: issues.length, checked: issues.length, matched: 0,
     failed: issues.length, unknown: 0, found: `${issues.length} n.d. issue(s)`,
     applicableParagraphs: 0, details: issues,
-    howToFix: getHowToFix(rule), resources: [APA_IN_TEXT_FORMAT_RESOURCE],
+    howToFix: getHowToFix(id), resources: [APA_IN_TEXT_FORMAT_RESOURCE],
   };
 }
 
 function checkCitationPageFormat(extracted, referencesHeading) {
-  const rule = "Citation page format";
+  const id = "citation-page-format";
   const expected = 'APA uses "p." for single page and "pp." for a page range in citations — not "pg.", "pgs.", etc.';
   const bodyText = getBodyText(extracted, referencesHeading);
   const issues = [];
@@ -2349,7 +2119,7 @@ function checkCitationPageFormat(extracted, referencesHeading) {
 
   if (issues.length === 0) {
     return {
-      rule, status: "pass", passed: true, expected, expectedText: expected,
+      id, status: "pass", passed: true, expected, expectedText: expected,
       foundText: "Citation page number formatting appears correct.",
       applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
       found: "Citation page format OK", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
@@ -2357,17 +2127,17 @@ function checkCitationPageFormat(extracted, referencesHeading) {
   }
 
   return {
-    rule, status: "fail", passed: false, expected, expectedText: expected,
+    id, status: "fail", passed: false, expected, expectedText: expected,
     foundText: `${issues.length} citation${issues.length === 1 ? "" : "s"} appear to use an incorrect page prefix.`,
     applicable: issues.length, checked: issues.length, matched: 0,
     failed: issues.length, unknown: 0, found: `${issues.length} page format issue(s)`,
     applicableParagraphs: 0, details: issues,
-    howToFix: getHowToFix(rule), resources: [APA_IN_TEXT_FORMAT_RESOURCE],
+    howToFix: getHowToFix(id), resources: [APA_IN_TEXT_FORMAT_RESOURCE],
   };
 }
 
 function checkCitationMultipleSources(extracted, referencesHeading) {
-  const rule = "Citation multiple sources";
+  const id = "citation-multiple-sources";
   const expected = "When citing multiple sources in one parenthetical, separate them with semicolons: (Jones, 2021; Smith, 2020). They should also appear in alphabetical order by author.";
   const bodyText = getBodyText(extracted, referencesHeading);
   const issues = [];
@@ -2388,7 +2158,7 @@ function checkCitationMultipleSources(extracted, referencesHeading) {
 
   if (issues.length === 0) {
     return {
-      rule, status: "pass", passed: true, expected, expectedText: expected,
+      id, status: "pass", passed: true, expected, expectedText: expected,
       foundText: "Multiple-source citation formatting appears correct.",
       applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
       found: "Multiple source citations OK", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
@@ -2396,12 +2166,12 @@ function checkCitationMultipleSources(extracted, referencesHeading) {
   }
 
   return {
-    rule, status: "fail", passed: false, expected, expectedText: expected,
+    id, status: "fail", passed: false, expected, expectedText: expected,
     foundText: `${issues.length} parenthetical citation${issues.length === 1 ? "" : "s"} appear to use a comma instead of a semicolon between sources.`,
     applicable: issues.length, checked: issues.length, matched: 0,
     failed: issues.length, unknown: 0, found: `${issues.length} multiple-source issue(s)`,
     applicableParagraphs: 0, details: issues,
-    howToFix: getHowToFix(rule), resources: [APA_IN_TEXT_FORMAT_RESOURCE],
+    howToFix: getHowToFix(id), resources: [APA_IN_TEXT_FORMAT_RESOURCE],
   };
 }
 
@@ -2411,7 +2181,7 @@ function checkCitationMultipleSources(extracted, referencesHeading) {
 // multi-source citations are uncommon, so "nothing to check" and "checked and
 // correct" are different findings and shouldn't share one message.
 function checkCitationAlphabeticalOrder(extracted, referencesHeading) {
-  const rule = "Citation alphabetical order";
+  const id = "citation-alphabetical-order";
   const expected = "APA requires multiple sources within one parenthetical citation to appear in alphabetical order, matching the order they appear in the References list.";
   const bodyText = getBodyText(extracted, referencesHeading);
   const issues = [];
@@ -2455,7 +2225,7 @@ function checkCitationAlphabeticalOrder(extracted, referencesHeading) {
 
   if (issues.length === 0) {
     return {
-      rule, status: "pass", passed: true, expected, expectedText: expected,
+      id, status: "pass", passed: true, expected, expectedText: expected,
       foundText: "Multi-source citations are in alphabetical order.",
       applicable, checked: applicable, matched: applicable, failed: 0, unknown: 0,
       found: "Multi-source citations in order", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
@@ -2463,17 +2233,17 @@ function checkCitationAlphabeticalOrder(extracted, referencesHeading) {
   }
 
   return {
-    rule, status: "fail", passed: false, expected, expectedText: expected,
+    id, status: "fail", passed: false, expected, expectedText: expected,
     foundText: `${issues.length} of ${applicable} multi-source citation${applicable === 1 ? "" : "s"} appear to be out of alphabetical order.`,
     applicable, checked: applicable, matched: applicable - issues.length,
     failed: issues.length, unknown: 0, found: `${issues.length} multi-source citation(s) out of order`,
     applicableParagraphs: 0, details: issues,
-    howToFix: getHowToFix(rule), resources: [APA_IN_TEXT_FORMAT_RESOURCE],
+    howToFix: getHowToFix(id), resources: [APA_IN_TEXT_FORMAT_RESOURCE],
   };
 }
 
 function checkCitationYearSuffixes(extracted, referencesHeading) {
-  const rule = "Citation year suffix";
+  const id = "citation-year-suffix";
   const expected = 'When citing two works by the same author in the same year, add a letter suffix: (Smith, 2020a) and (Smith, 2020b). The suffix must also appear in the reference entry.';
   const bodyText = getBodyText(extracted, referencesHeading);
 
@@ -2500,7 +2270,7 @@ function checkCitationYearSuffixes(extracted, referencesHeading) {
 
   if (citationSuffixes.size === 0) {
     return {
-      rule, status: "pass", passed: true, expected, expectedText: expected,
+      id, status: "pass", passed: true, expected, expectedText: expected,
       foundText: "No year-suffix citations detected.",
       applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
       found: "No year suffixes found", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
@@ -2536,7 +2306,7 @@ function checkCitationYearSuffixes(extracted, referencesHeading) {
   const status = failures.length > 0 ? "fail" : "pass";
 
   return {
-    rule, status, passed: status === "pass", expected, expectedText: expected,
+    id, status, passed: status === "pass", expected, expectedText: expected,
     foundText:
       status === "pass"
         ? `Year-suffix citations detected and reference entries appear to match.`
@@ -2545,13 +2315,13 @@ function checkCitationYearSuffixes(extracted, referencesHeading) {
     failed: failures.length, unknown: 0,
     found: status === "pass" ? "Year suffixes matched" : `${failures.length} suffix(es) unmatched`,
     applicableParagraphs: 0, details,
-    howToFix: status === "fail" ? getHowToFix(rule) : [], resources: [],
+    howToFix: status === "fail" ? getHowToFix(id) : [], resources: [],
   };
 }
 
 // Detects secondary citations ("as cited in") and returns them as "review" warnings.
 function checkSecondaryCitations(extracted, referencesHeading) {
-  const rule = "Secondary citations";
+  const id = "secondary-citations";
   const expected = 'APA discourages secondary citations ("as cited in"). Locate the original source when possible.';
   const bodyText = getBodyText(extracted, referencesHeading);
   const re = /\bas\s+cited\s+in\b[^)]{0,100}/gi;
@@ -2563,7 +2333,7 @@ function checkSecondaryCitations(extracted, referencesHeading) {
 
   if (found.length === 0) {
     return {
-      rule, status: "pass", passed: true, expected, expectedText: expected,
+      id, status: "pass", passed: true, expected, expectedText: expected,
       foundText: "No secondary citations detected.",
       applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
       found: "No secondary citations", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
@@ -2571,7 +2341,7 @@ function checkSecondaryCitations(extracted, referencesHeading) {
   }
 
   return {
-    rule, status: "review", passed: false, expected, expectedText: expected,
+    id, status: "review", passed: false, expected, expectedText: expected,
     foundText: `${found.length} secondary citation${found.length === 1 ? "" : "s"} ("as cited in") detected. APA discourages these — try to find and cite the original source.`,
     applicable: found.length, checked: found.length, matched: 0,
     failed: 0, unknown: found.length,
