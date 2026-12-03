@@ -30,14 +30,19 @@ function checkCitationInPress(extracted, referencesHeading) {
 Helpers:
 
 - `citationRuleResult(id, findings, applicable, failStatus?)`: status from the Findings (`"fail"`, or `failStatus` such as `"review"`), German card text from `rules[id].card` (`expected`, `foundPass`, `foundFail(count)`), how-to-fix steps from the string table. The usual choice; the worked examples are `checkCitationInPress` and `checkUnconvertedMarkup`.
-- `finishCheck(id, expectedText, foundText, applicableParagraphs, failures, unknowns, details, howToFix?, resources?)`: the older paragraph-counting form; computes `status`, `matched` etc. from the `failures`/`unknowns` arrays.
+- `finishEntryRule(id, entries, flaggedEntries, findings, uncheckedEntries?)`: for Reference entry Rules over `getReferenceEntryLines(extracted, referencesHeading)`. Status is `"fail"` if any entry is flagged, otherwise `"review"` if any could not be read. Card text comes from `rules[id].card` (`expected`, `foundPass`, `foundFail(count)`, `foundUnknown`). The worked example is `checkReferenceYear`.
+- `cardResult(id, status, foundText, { applicable?, failed?, unknown?, findings?, details? })`: for Rules whose status doesn't follow from a list of Findings (e.g. `checkReferencesPage`, `checkInlineCitations`, or `checkReferenceDOIs`, which reports `"review"`). `expected` comes from `rules[id].card`.
+- `noReferenceEntriesResult(id, foundText?)`: the `"review"` result of a Reference entry Rule with no entries (`card.foundNone`).
+- `finishCheck(id, expectedText, foundText, applicableParagraphs, failures, unknowns, details, howToFix?)`: the low-level paragraph-counting form behind `finishEntryRule`. It computes `status`, `matched` etc. from the `failures`/`unknowns` arrays.
 - `getBodyParagraphs(extracted, referencesHeading)` (body text before the Reference list), `getParagraphsByRole(extracted, role)` (roles `"body"`, `"heading"`, `"blank"`), `getHowToFix(id)`.
 
-Rule result fields the interface reads: `id`, `status` (`"pass"`, `"fail"`, `"warn"`, or `"review"` when it could not be verified), `expectedText`, `foundText`, `details`, `howToFix` (shown only on fail), `resources` (help links, shown only on fail), `findings`.
+Rule result fields the interface reads: `id`, `status` (`"pass"`, `"fail"`, `"warn"`, or `"review"` when it could not be verified), `expectedText`, `foundText`, `details`, `howToFix` (shown only on fail), `findings`. Rules carry no help links: the app makes no external links (ADR 0002). All of these texts are German and come from `src/strings/de.js`; never write English or other inline text in a Rule result.
 
 ## 2. Report Findings with positions
 
 A failing Rule says *where* the problem is, so the Annotated view can highlight it. Build each Finding with `findingInParagraph(ruleId, kind, paragraph, index, length, data?)` from `src/checks/findings.js`. `index`/`length` locate the span inside `paragraph.text`; the helper adds `paragraph.start`, so the Finding's `start`/`end` are offsets into the Pasted text (end exclusive). Use the original paragraphs from `extracted.paragraphs`, not merged Reference entries (their joined text no longer maps onto the Pasted text).
+
+For a Reference entry spread over several lines, use `findingInEntry(ruleId, kind, entry, index, length, data?)`, also from `src/checks/findings.js`. Its `entry` comes from `getReferenceEntryLines`: `{ lines, text }`, where `text` is the lines joined with `"\n"` and `index` is an offset into that `text`. A span that crosses a line break is cut at the end of its first line.
 
 A Finding is `{ ruleId, kind, start, end, text, message, howToFix, example }`. `check()` returns each Rule's Findings on the Rule and all Findings in text order as `CheckResult.findings`. Rules without Findings get `[]`.
 
@@ -53,7 +58,7 @@ If you add a new CommonJS module under `src/`, nothing else is needed: the Vite 
 
 ## 5. Test through `check()`
 
-Tests go through `check(text, listMode?)` (and `checkLinks` for „Links prüfen“) only, and assert on the returned CheckResult, never on internal parsers. Assert exact `start`/`end` of Findings (see `test/findings.test.js`). If the Rule always runs, add its id to the list in `test/check.test.js`; if it is conditional, make sure the sample in `test/ruleStrings.test.js` triggers it.
+Tests go through `check(text, listMode?)` (and `checkLinks` for „Links prüfen“) only, and assert on the returned CheckResult, never on internal parsers. Assert exact `start`/`end` of Findings (see `test/findings.test.js`). If the Rule always runs, add its id to the list in `test/check.test.js`; if it is conditional, make sure the sample in `test/ruleStrings.test.js` triggers it. `test/portedRules.test.js` runs every Rule over German samples and fails on English words in card text, how-to-fix steps or Finding texts (quotations, asides in parentheses and URLs are ignored). It also fails on any `resources` links. If your Rule's failing case isn't covered by a sample there, add one.
 
 ## 6. Document it
 
