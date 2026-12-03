@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import apaCoachLogoUrl from "../../apa-coach-logo.svg";
 import packageInfo from "../../package.json";
 import { analyzePastedText } from "./apaBrowser.js";
+import { AboutBox } from "./AboutBox.jsx";
 import "./styles.css";
 
 const APP_INFO = {
@@ -611,6 +612,7 @@ function App() {
       <footer className="app-footer">
         <p>APA Coach &copy; 2026 Patrick Frank</p>
         <p>GPL-3.0 Licensed</p>
+        <AboutBox version={APP_INFO.version} />
       </footer>
     </div>
   );

@@ -75,6 +75,32 @@ APA Coach runs entirely in the browser using three layers:
 
 ---
 
+## Desktop app (Tauri)
+
+The app ships as a Tauri v2 shell (ADR 0001): `src-tauri/` holds the Rust side, and the Vite build in `dist/` runs inside the webview.
+
+### Windows release
+
+Pushing a tag that starts with `v` runs `.github/workflows/release.yml` on a `windows-latest` runner. It builds the portable, unsigned `APA-Coach.exe` (no installer, no auto-update) and attaches it to a GitHub Release whose notes come from `.github/release-notes.md`. A tag with a suffix, such as `v1.0.0-rc.1`, creates a prerelease.
+
+### Local Linux dev build
+
+Linux builds are for development only.
+
+1. Install Rust with [rustup](https://rustup.rs/) and Node.js 22.
+2. Install Tauri's system libraries. On Debian/Ubuntu:
+   ```sh
+   sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+   ```
+   Other distributions: see [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/).
+3. Install the JavaScript dependencies: `npm install`.
+4. Start the app with hot reload: `npm run tauri dev`.
+5. Build a release binary without packaging: `npm run tauri -- build --no-bundle`. The binary lands in `src-tauri/target/release/APA-Coach`.
+
+`npm run dev` still serves the interface alone in a browser, and `npm test` runs the Check tests from Node.
+
+---
+
 ## Privacy
 
 Files are processed locally in your browser using the [File API](https://developer.mozilla.org/en-US/docs/Web/API/File_API). Nothing is uploaded, stored, or transmitted. Closing the tab clears everything.

@@ -1,0 +1,23 @@
+[package]
+name = "apa-coach"
+version = "1.4.3"
+description = "APA 7 checker for German citations and reference lists"
+license = "GPL-3.0-only"
+edition = "2021"
+
+[lib]
+name = "apa_coach_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
