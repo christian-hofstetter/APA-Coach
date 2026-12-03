@@ -18,6 +18,19 @@ test("checking Pasted text produces Rule results", () => {
   }
 });
 
+test("the summary counts every Rule once, by status", () => {
+  const { rules, summary } = check(PASTED_TEXT);
+  const count = (status) => rules.filter((rule) => rule.status === status).length;
+  assert.deepEqual(summary, {
+    totalRules: rules.length,
+    passed: count("pass"),
+    failed: count("fail"),
+    warn: count("warn"),
+    review: count("review"),
+    skipped: count("skipped"),
+  });
+});
+
 test("a citation with „and“ inside parentheses fails the ampersand Rule", () => {
   const ampersandStatus = (text) => check(text).rules.find((rule) => rule.id === "citation-ampersand").status;
   assert.equal(ampersandStatus(PASTED_TEXT), "pass");

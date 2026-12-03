@@ -82,7 +82,7 @@ const ui = {
     pass: "erfüllt",
     skipped: "nicht geprüft",
   },
-  issueNumberTitle: (category, number) => `${category}, Nr. ${number}`,
+  ruleNumberTitle: (category, number) => `${category}, Nr. ${number}`,
   backToTop: "Nach oben",
   backToTopArrow: "↑ Nach oben",
 
@@ -104,18 +104,6 @@ const ui = {
     skipped: { heading: "Nicht geprüft (offline)", intro: "" },
   },
 
-  appInfoLabel: "Informationen zur Anwendung",
-  betaNotice: "APA Coach wird noch weiterentwickelt. Die Prüfung kann Probleme übersehen oder fälschlich melden. Prüfe deine Arbeit vor der Abgabe immer auch selbst.",
-  versionLabel: "Version",
-  lastUpdatedLabel: "Zuletzt aktualisiert",
-  lastUpdated: "24. Juli 2026",
-  maintainedOnBefore: "Dieses Projekt wird auf ",
-  maintainedOnLink: "GitHub",
-  maintainedOnAfter: " gepflegt.",
-  reportProblemsTo: "Probleme bitte melden an ",
-  reportProblemsHint: "Wenn du ein Problem meldest, hänge bitte eine Kopie deiner Arbeit an, damit ich es nachvollziehen kann. Danke!",
-  resourcesHeading: "Nützliche Links",
-  footerCopyright: "APA Coach © 2026 Patrick Frank",
   footerLicense: "Lizenz: GPL-3.0",
 
   // About box („Über APA Coach“). URLs are shown as text because the desktop
@@ -125,7 +113,7 @@ const ui = {
     title: "Über APA Coach",
     version: (version) => `Version ${version}`,
     license: "Lizenz: GNU General Public License, Version 3 (GPL-3.0). Du darfst dieses Programm nutzen, verändern und weitergeben, sofern jede weitergegebene Fassung ebenfalls unter der GPL-3.0 mit Quellcode veröffentlicht wird.",
-    upstreamCredit: "Dieses Programm basiert auf APA Coach von Patrick Frank:",
+    upstreamCredit: "Dieses Programm basiert auf APA Coach von Patrick Frank (© 2026 Patrick Frank):",
     upstreamUrl: "https://github.com/PatrickFrankAIU/APA-Coach",
     sourceLabel: "Quellcode dieser Fassung:",
     sourceUrl: "https://github.com/christian-hofstetter/APA-Coach",

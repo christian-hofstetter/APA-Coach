@@ -1,6 +1,6 @@
 [package]
 name = "apa-coach"
-version = "1.4.3"
+version = "0.1.0"
 description = "APA 7 checker for German citations and reference lists"
 license = "GPL-3.0-only"
 edition = "2021"

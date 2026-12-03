@@ -37,27 +37,6 @@ input {
   border-radius: 8px;
 }
 
-.app-info-card {
-  display: grid;
-  gap: 14px;
-  margin-top: 18px;
-  padding: 24px 28px;
-  background: #2a3441;
-  border: 1px solid #3a4655;
-  border-radius: 8px;
-}
-
-.beta-notice {
-  padding: 10px 14px;
-  background: #2e2a18;
-  border: 1px solid #7a6520;
-  border-radius: 6px;
-  color: #e8d87a;
-  font-size: 0.9rem;
-  line-height: 1.5;
-  text-align: center;
-}
-
 .formatting-note {
   margin: 0 0 16px;
   padding: 10px 14px;
@@ -67,70 +46,6 @@ input {
   color: #cfe0f2;
   font-size: 0.9rem;
   line-height: 1.5;
-}
-
-.beta-notice strong {
-  font-weight: 800;
-  letter-spacing: 0.03em;
-}
-
-.app-info-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, max-content));
-  gap: 18px 32px;
-  margin: 0;
-}
-
-.app-info-list div {
-  min-width: 0;
-}
-
-.app-info-list dt {
-  color: #9ca3af;
-  font-size: 0.84rem;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
-.app-info-list dd {
-  margin: 3px 0 0;
-  color: #f3f4f6;
-  font-weight: 800;
-}
-
-.app-info-card p {
-  margin: 0;
-  color: #b4bfcc;
-}
-
-.app-info-card a {
-  color: #93c5fd;
-}
-
-.app-info-card a:hover,
-.app-info-card a:focus-visible {
-  color: #bfdbfe;
-  outline: none;
-}
-
-.app-resources {
-  display: grid;
-  gap: 8px;
-}
-
-.app-resources h2 {
-  margin: 0;
-  color: #f3f4f6;
-  font-size: 1rem;
-}
-
-.app-resources ul {
-  margin: 0;
-  padding-left: 20px;
-}
-
-.app-resources li + li {
-  margin-top: 4px;
 }
 
 .brand-block {
@@ -700,7 +615,7 @@ h1 {
   color: #7a8a9a;
 }
 
-.issue-number {
+.rule-number {
   padding: 4px 9px;
   border-radius: 999px;
   background: #2e3540;
@@ -938,14 +853,6 @@ h1 {
     padding: 22px;
   }
 
-  .app-info-card {
-    padding: 22px;
-  }
-
-  .app-info-list {
-    grid-template-columns: 1fr;
-  }
-
   .summary-grid {
     grid-template-columns: 1fr;
   }
@@ -1039,7 +946,6 @@ h1 {
   .app-header,
   .paste-box,
   .results-toolbar,
-  .app-info-card,
   .notice,
   .back-to-top,
   .fix-toggle,

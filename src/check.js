@@ -26,6 +26,8 @@ const {
 } = require("./checks/checkApaFormatting");
 const { sortFindings } = require("./checks/findings");
 
+// CheckResult.summary: how many Rules have each status. Also recomputed after
+// „Links prüfen“ adds the link Rule.
 function summarize(rules) {
   const count = (status) => rules.filter((rule) => rule.status === status).length;
   return {
@@ -34,6 +36,7 @@ function summarize(rules) {
     failed: count("fail"),
     warn: count("warn"),
     review: count("review"),
+    skipped: count("skipped"),
   };
 }
 
@@ -80,4 +83,4 @@ function hasReferenceListHeading(text) {
   return findReferenceListHeading(splitPastedText(String(text ?? ""))) !== null;
 }
 
-module.exports = { check, hasReferenceListHeading, linkTargets, checkLinks };
+module.exports = { check, summarize, hasReferenceListHeading, linkTargets, checkLinks };

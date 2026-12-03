@@ -2,49 +2,40 @@ import React, { useId, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import apaCoachLogoUrl from "../../apa-coach-logo.svg";
 import packageInfo from "../../package.json";
-import { analyzePastedText, hasReferenceListHeading, verifyLinks } from "./apaBrowser.js";
+import { checkPastedText, hasReferenceListHeading, verifyLinks } from "./apaBrowser.js";
 import { ui, categories, categoryOrder, ruleText } from "../strings/de.js";
 import { AboutBox } from "./AboutBox.jsx";
 import "./styles.css";
 
-const APP_INFO = {
-  version: packageInfo.version,
-  lastUpdated: ui.lastUpdated,
-  supportEmail: "pfrank@aiuniv.edu",
-  resources: [
-    {
-      label: "AIUS APA Guide",
-      url: "https://careered.libguides.com/AIUS/APA",
-    },
-  ],
-};
+const VERSION = packageInfo.version;
 
-const STATUS_ORDER = {
-  fail: 0,
-  warn: 1,
-  review: 2,
-  pass: 3,
-  skipped: 4,
-};
+// The Report's sections, one per Rule status, in display order. `numbered`:
+// the Rules a student must act on get a per-category number. `backToTop`:
+// the last sections end with a link back up.
+const STATUS_GROUPS = [
+  { status: "fail", numbered: true, backToTop: false },
+  { status: "warn", numbered: true, backToTop: false },
+  { status: "review", numbered: false, backToTop: false },
+  { status: "pass", numbered: false, backToTop: true },
+  { status: "skipped", numbered: false, backToTop: true },
+];
+
+const STATUS_ORDER = Object.fromEntries(STATUS_GROUPS.map(({ status }, i) => [status, i]));
 
 // A Rule's category key ("citations", "references", "other"), from the string table.
-function categoryOf(check) {
-  return ruleText(check.id).category;
+function categoryOf(rule) {
+  return ruleText(rule.id).category;
 }
 
-function sortChecks(checks) {
-  return [...checks].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
-}
-
-function getCategoryLinksForStatuses(checks, statuses) {
+function getCategoryLinksForStatuses(rules, statuses) {
   const groups = new Map();
-  for (const check of checks) {
-    if (!statuses.includes(check.status)) continue;
-    const cat = categoryOf(check);
-    if (!groups.has(cat)) groups.set(cat, { count: 0, primaryStatus: check.status });
+  for (const rule of rules) {
+    if (!statuses.includes(rule.status)) continue;
+    const cat = categoryOf(rule);
+    if (!groups.has(cat)) groups.set(cat, { count: 0, primaryStatus: rule.status });
     const g = groups.get(cat);
     g.count++;
-    if (STATUS_ORDER[check.status] < STATUS_ORDER[g.primaryStatus]) g.primaryStatus = check.status;
+    if (STATUS_ORDER[rule.status] < STATUS_ORDER[g.primaryStatus]) g.primaryStatus = rule.status;
   }
   const links = [];
   for (const cat of categoryOrder) {
@@ -56,48 +47,48 @@ function getCategoryLinksForStatuses(checks, statuses) {
   return links;
 }
 
-// Assigns a stable per-category issue number to every fail/warn check, in the
-// fixed order checkApaFormatting emits them — so "References · 10" always refers
-// to the same check for a given document, regardless of run. Pass/review/skipped
-// checks are not numbered; they aren't things a student needs to act on.
-function computeIssueNumbers(allChecks) {
+// Assigns a stable per-category number to every fail/warn Rule, in the fixed
+// order checkApaFormatting emits them, so "Literaturverzeichnis · 10" always
+// refers to the same Rule for a given Pasted text. Pass/review/skipped Rules
+// are not numbered; they aren't things a student needs to act on.
+function computeRuleNumbers(rules) {
   const counters = new Map();
   const numbers = new Map();
-  for (const check of allChecks) {
-    if (check.status !== "fail" && check.status !== "warn") continue;
-    const cat = categoryOf(check);
+  for (const rule of rules) {
+    if (!STATUS_GROUPS.some((group) => group.numbered && group.status === rule.status)) continue;
+    const cat = categoryOf(rule);
     const next = (counters.get(cat) ?? 0) + 1;
     counters.set(cat, next);
-    numbers.set(check.id, { category: categories[cat], number: next });
+    numbers.set(rule.id, { category: categories[cat], number: next });
   }
   return numbers;
 }
 
-function CheckList({ checks, status, issueNumbers }) {
+function RuleList({ rules, status, ruleNumbers }) {
   const grouped = useMemo(() => {
     const groups = new Map();
-    for (const check of checks) {
-      const cat = categoryOf(check);
+    for (const rule of rules) {
+      const cat = categoryOf(rule);
       if (!groups.has(cat)) groups.set(cat, []);
-      groups.get(cat).push(check);
+      groups.get(cat).push(rule);
     }
     const ordered = [];
     for (const cat of categoryOrder) {
-      if (groups.has(cat)) ordered.push({ key: cat, label: categories[cat], checks: groups.get(cat) });
+      if (groups.has(cat)) ordered.push({ key: cat, label: categories[cat], rules: groups.get(cat) });
     }
     return ordered;
-  }, [checks]);
+  }, [rules]);
 
   return (
     <>
-      {grouped.map(({ key, label, checks: catChecks }) => (
+      {grouped.map(({ key, label, rules: catRules }) => (
         <React.Fragment key={key}>
           <div id={`${status}-${key}`} className="check-category-label">
             <span>{label}</span>
             <a href="#top" className="check-category-top">{ui.backToTop}</a>
           </div>
-          {catChecks.map((check) => (
-            <CheckCard key={check.id} check={check} issueNumber={issueNumbers?.get(check.id)} />
+          {catRules.map((rule) => (
+            <RuleCard key={rule.id} rule={rule} ruleNumber={ruleNumbers?.get(rule.id)} />
           ))}
         </React.Fragment>
       ))}
@@ -129,26 +120,27 @@ function SummaryCell({ label, links, colorClass }) {
   );
 }
 
-function Summary({ report, checks }) {
-  const { failed, warn = 0, review } = report.summary;
-  const issueCount = failed + warn;
-  const isReady = issueCount === 0;
+function Summary({ report }) {
+  const { rules, summary } = report;
+  const { failed, warn, review } = summary;
+  const failedCount = failed + warn;
+  const isReady = failedCount === 0;
 
-  const failLinks = useMemo(() => getCategoryLinksForStatuses(checks, ["fail", "warn"]), [checks]);
-  const reviewLinks = useMemo(() => getCategoryLinksForStatuses(checks, ["review"]), [checks]);
-  const passLinks = useMemo(() => getCategoryLinksForStatuses(checks, ["pass"]), [checks]);
+  const failLinks = useMemo(() => getCategoryLinksForStatuses(rules, ["fail", "warn"]), [rules]);
+  const reviewLinks = useMemo(() => getCategoryLinksForStatuses(rules, ["review"]), [rules]);
+  const passLinks = useMemo(() => getCategoryLinksForStatuses(rules, ["pass"]), [rules]);
 
   return (
     <section className="summary" aria-labelledby="summary-heading">
       <div>
         <p className="eyebrow">{ui.summaryEyebrow}</p>
         <h2 id="summary-heading">
-          {isReady ? ui.summaryReady : ui.summaryFailedRules(issueCount)}
+          {isReady ? ui.summaryReady : ui.summaryFailedRules(failedCount)}
         </h2>
         <p className="summary-copy">
           {isReady && review > 0
             ? ui.summaryToReview(review)
-            : ui.summaryRulesChecked(report.summary.totalChecks)}
+            : ui.summaryRulesChecked(summary.totalRules)}
         </p>
       </div>
       <dl className="summary-grid" aria-label={ui.summaryTotalsLabel}>
@@ -217,34 +209,34 @@ function RuleExample({ example }) {
   );
 }
 
-function CheckCard({ check, issueNumber }) {
+function RuleCard({ rule, ruleNumber }) {
   const fixId = useId();
   const itemsId = useId();
   const [open, setOpen] = useState(false);
   const [itemsOpen, setItemsOpen] = useState(false);
-  const text = ruleText(check.id);
-  const hasFixes = check.howToFix && check.howToFix.length > 0;
-  const hasResources = check.resources && check.resources.length > 0;
-  const allItems = check.missingItems || [];
+  const text = ruleText(rule.id);
+  const hasFixes = rule.howToFix && rule.howToFix.length > 0;
+  const hasResources = rule.resources && rule.resources.length > 0;
+  const allItems = rule.missingItems || [];
   const hasMoreItems = allItems.length > ITEMS_PREVIEW_COUNT;
   const visibleItems = hasMoreItems && !itemsOpen ? allItems.slice(0, ITEMS_PREVIEW_COUNT) : allItems;
 
   return (
-    <article className={`check-card ${check.status}`}>
+    <article className={`check-card ${rule.status}`}>
       <div className="check-header">
-        <span className="status-badge">{ui.statusLabel[check.status] ?? check.status}</span>
-        {issueNumber ? (
-          <span className="issue-number" title={ui.issueNumberTitle(issueNumber.category, issueNumber.number)}>
-            {issueNumber.category} &middot; {issueNumber.number}
+        <span className="status-badge">{ui.statusLabel[rule.status] ?? rule.status}</span>
+        {ruleNumber ? (
+          <span className="rule-number" title={ui.ruleNumberTitle(ruleNumber.category, ruleNumber.number)}>
+            {ruleNumber.category} &middot; {ruleNumber.number}
           </span>
         ) : null}
         <h3>{text.name}</h3>
       </div>
-      <p className="found">{check.foundText || check.found}</p>
-      <p className="expected">{check.expectedText || check.expected}</p>
-      {check.expectedItems && check.expectedItems.length > 0 ? (
+      <p className="found">{rule.foundText || rule.found}</p>
+      <p className="expected">{rule.expectedText || rule.expected}</p>
+      {rule.expectedItems && rule.expectedItems.length > 0 ? (
         <ul className="expected-items">
-          {check.expectedItems.map((item, i) => {
+          {rule.expectedItems.map((item, i) => {
             const text = typeof item === "string" ? item : item.text;
             const sub = typeof item === "object" && item.sub;
             const parts = text.split(/\*([^*]+)\*/);
@@ -258,7 +250,7 @@ function CheckCard({ check, issueNumber }) {
           {text.example ? <RuleExample example={text.example} /> : null}
           {allItems.length > 0 ? (
             <div className="missing-items">
-              <p className="missing-items-label">{check.missingItemsLabel}</p>
+              <p className="missing-items-label">{rule.missingItemsLabel}</p>
               <ul>
                 {visibleItems.map((item, i) => (
                   <li key={i}>{item}</li>
@@ -288,22 +280,23 @@ function CheckCard({ check, issueNumber }) {
           </button>
           <div id={fixId} hidden={!open}>
             <ol>
-              {check.howToFix.filter((s) => !isFixNote(s)).map((step) => (
+              {rule.howToFix.filter((s) => !isFixNote(s)).map((step) => (
                 <li key={step}>{step}</li>
               ))}
             </ol>
-            {check.howToFix.filter(isFixNote).map((note) => (
+            {rule.howToFix.filter(isFixNote).map((note) => (
               <p key={note} className="fix-note"><em>{note}</em></p>
             ))}
             {hasResources ? (
               <div className="check-resources">
                 <h4>{ui.moreHelp}</h4>
+                {/* Text, not links: the desktop window opens no web pages (ADR 0002). */}
                 <ul>
-                  {check.resources.map((resource) => (
+                  {rule.resources.map((resource) => (
                     <li key={resource.url}>
-                      <a href={resource.url} target="_blank" rel="noreferrer">
-                        {resource.label}
-                      </a>
+                      {resource.label}
+                      <br />
+                      <span className="about-url">{resource.url}</span>
                     </li>
                   ))}
                 </ul>
@@ -336,18 +329,30 @@ function segmentText(text, findings) {
   return segments;
 }
 
+const findingKey = (finding) => `${finding.ruleId}-${finding.start}-${finding.end}`;
+
+// What a Finding says: the message, how to fix it and the corrected example.
+// Shared by the clicked-Finding panel and the PDF notes.
+function FindingBody({ finding }) {
+  return (
+    <>
+      <p>{finding.message}</p>
+      <p><strong>{ui.findingHowToFixLabel}</strong> {finding.howToFix}</p>
+      {finding.example ? (
+        <p><strong>{ui.findingExampleLabel}</strong> <span className="finding-example">{finding.example}</span></p>
+      ) : null}
+    </>
+  );
+}
+
 function FindingDetails({ findings, onClose }) {
   return (
     <div className="finding-details" role="region" aria-live="polite" aria-label={ui.annotatedViewHeading}>
       {findings.map((finding) => (
-        <article key={`${finding.ruleId}-${finding.start}-${finding.end}`} className="finding-detail">
+        <article key={findingKey(finding)} className="finding-detail">
           <h3>{ruleText(finding.ruleId).name}</h3>
           <p className="finding-text"><mark>{finding.text}</mark></p>
-          <p>{finding.message}</p>
-          <p><strong>{ui.findingHowToFixLabel}</strong> {finding.howToFix}</p>
-          {finding.example ? (
-            <p><strong>{ui.findingExampleLabel}</strong> <span className="finding-example">{finding.example}</span></p>
-          ) : null}
+          <FindingBody finding={finding} />
         </article>
       ))}
       <button className="fix-toggle" type="button" onClick={onClose}>{ui.closeFinding}</button>
@@ -365,13 +370,9 @@ function FindingNotes({ findings }) {
       <h3>{ui.findingNotesHeading}</h3>
       <ol>
         {findings.map((finding) => (
-          <li key={`${finding.ruleId}-${finding.start}-${finding.end}`}>
+          <li key={findingKey(finding)}>
             <strong>{ruleText(finding.ruleId).name}:</strong> <mark>{finding.text}</mark>
-            <p>{finding.message}</p>
-            <p><strong>{ui.findingHowToFixLabel}</strong> {finding.howToFix}</p>
-            {finding.example ? (
-              <p><strong>{ui.findingExampleLabel}</strong> <span className="finding-example">{finding.example}</span></p>
-            ) : null}
+            <FindingBody finding={finding} />
           </li>
         ))}
       </ol>
@@ -444,35 +445,42 @@ function saveAsPdf() {
   window.print();
 }
 
-function ResultsToolbar({ isAnalyzing, hasReport, isCheckingLinks, onEdit, onRecheck, onCheckLinks }) {
+function ResultsToolbar({ hasReport, isCheckingLinks, onEdit, onRecheck, onCheckLinks }) {
   return (
     <div className="results-toolbar">
       <button className="check-button" type="button" onClick={onEdit}>{ui.editText}</button>
-      <button className="check-button" type="button" onClick={onRecheck} disabled={isAnalyzing}>{ui.recheck}</button>
+      <button className="check-button" type="button" onClick={onRecheck}>{ui.recheck}</button>
       {onCheckLinks ? (
         <button
           className="check-button"
           type="button"
           onClick={onCheckLinks}
-          disabled={isAnalyzing || isCheckingLinks}
+          disabled={isCheckingLinks}
           title={ui.checkLinksHint}
         >
           {isCheckingLinks ? ui.verifyingLinks : ui.checkLinks}
         </button>
       ) : null}
-      <button className="check-button" type="button" onClick={saveAsPdf} disabled={isAnalyzing || !hasReport}>{ui.saveAsPdf}</button>
+      <button className="check-button" type="button" onClick={saveAsPdf} disabled={!hasReport}>{ui.saveAsPdf}</button>
     </div>
   );
 }
 
+// One Report section: the Rules with one status, grouped by category.
+function RuleGroup({ status, rules, ruleNumbers, backToTop }) {
+  const text = ui.groups[status];
+  return (
+    <section id={`${status}-section`} className="check-group" aria-labelledby={`${status}-heading`}>
+      <h3 id={`${status}-heading`} className="check-group-heading">{text.heading}</h3>
+      {text.intro ? <p className={`${status}-intro`}>{text.intro}</p> : null}
+      <RuleList rules={rules} status={status} ruleNumbers={ruleNumbers} />
+      {backToTop ? <a href="#top" className="back-to-top">{ui.backToTopArrow}</a> : null}
+    </section>
+  );
+}
+
 function Report({ report, toolbar }) {
-  const issueNumbers = useMemo(() => computeIssueNumbers(report.checks), [report]);
-  const sortedChecks = useMemo(() => sortChecks(report.checks), [report]);
-  const failChecks = sortedChecks.filter((c) => c.status === "fail");
-  const warnChecks = sortedChecks.filter((c) => c.status === "warn");
-  const reviewChecks = sortedChecks.filter((c) => c.status === "review");
-  const passChecks = sortedChecks.filter((c) => c.status === "pass");
-  const skippedChecks = sortedChecks.filter((c) => c.status === "skipped");
+  const ruleNumbers = useMemo(() => computeRuleNumbers(report.rules), [report]);
 
   const printDate = new Date().toLocaleDateString(ui.dateLocale, { year: "numeric", month: "long", day: "numeric" });
 
@@ -480,50 +488,27 @@ function Report({ report, toolbar }) {
     <main className="report" aria-live="polite">
       <div className="print-report-header" aria-hidden="true">
         <p className="print-report-title">{ui.reportTitle}</p>
-        <p className="print-report-meta">{ui.reportMeta(printDate, APP_INFO.version)}</p>
+        <p className="print-report-meta">{ui.reportMeta(printDate, VERSION)}</p>
       </div>
       <p className="formatting-note" role="note">{ui.formattingNotChecked}</p>
       {toolbar}
-      <Summary report={report} checks={report.checks} />
+      <Summary report={report} />
       <div className="results-layout">
         <AnnotatedView text={report.text} findings={report.findings} />
         <section className="checks" aria-label={ui.rulesLabel}>
-          {failChecks.length > 0 && (
-            <section id="fail-section" className="check-group" aria-labelledby="fail-heading">
-              <h3 id="fail-heading" className="check-group-heading">{ui.groups.fail.heading}</h3>
-              <p className="fail-intro">{ui.groups.fail.intro}</p>
-              <CheckList checks={failChecks} status="fail" issueNumbers={issueNumbers} />
-            </section>
-          )}
-          {warnChecks.length > 0 && (
-            <section id="warn-section" className="check-group" aria-labelledby="warn-heading">
-              <h3 id="warn-heading" className="check-group-heading">{ui.groups.warn.heading}</h3>
-              <p className="warn-intro">{ui.groups.warn.intro}</p>
-              <CheckList checks={warnChecks} status="warn" issueNumbers={issueNumbers} />
-            </section>
-          )}
-          {reviewChecks.length > 0 && (
-            <section id="review-section" className="check-group" aria-labelledby="review-heading">
-              <h3 id="review-heading" className="check-group-heading">{ui.groups.review.heading}</h3>
-              <p className="review-intro">{ui.groups.review.intro}</p>
-              <CheckList checks={reviewChecks} status="review" />
-            </section>
-          )}
-          {passChecks.length > 0 && (
-            <section id="pass-section" className="check-group" aria-labelledby="pass-heading">
-              <h3 id="pass-heading" className="check-group-heading">{ui.groups.pass.heading}</h3>
-              <p className="pass-intro">{ui.groups.pass.intro}</p>
-              <CheckList checks={passChecks} status="pass" />
-              <a href="#top" className="back-to-top">{ui.backToTopArrow}</a>
-            </section>
-          )}
-          {skippedChecks.length > 0 && (
-            <section id="skipped-section" className="check-group" aria-labelledby="skipped-heading">
-              <h3 id="skipped-heading" className="check-group-heading">{ui.groups.skipped.heading}</h3>
-              <CheckList checks={skippedChecks} status="skipped" />
-              <a href="#top" className="back-to-top">{ui.backToTopArrow}</a>
-            </section>
-          )}
+          {STATUS_GROUPS.map(({ status, numbered, backToTop }) => {
+            const rules = report.rules.filter((rule) => rule.status === status);
+            if (rules.length === 0) return null;
+            return (
+              <RuleGroup
+                key={status}
+                status={status}
+                rules={rules}
+                ruleNumbers={numbered ? ruleNumbers : undefined}
+                backToTop={backToTop}
+              />
+            );
+          })}
         </section>
       </div>
     </main>
@@ -557,7 +542,7 @@ function ListModeChoice({ listMode, onListModeChange }) {
   );
 }
 
-function PasteBox({ text, listMode, isAnalyzing, onTextChange, onListModeChange, onCheck }) {
+function PasteBox({ text, listMode, onTextChange, onListModeChange, onCheck }) {
   const inputId = useId();
   const showListModeChoice = useMemo(
     () => text.trim().length > 0 && !hasReferenceListHeading(text),
@@ -581,52 +566,10 @@ function PasteBox({ text, listMode, isAnalyzing, onTextChange, onListModeChange,
         spellCheck={false}
       />
       {showListModeChoice ? <ListModeChoice listMode={listMode} onListModeChange={onListModeChange} /> : null}
-      <button className="check-button" type="submit" disabled={isAnalyzing || text.trim().length === 0}>
+      <button className="check-button" type="submit" disabled={text.trim().length === 0}>
         {ui.checkButton}
       </button>
     </form>
-  );
-}
-
-function AppInfoCard() {
-  return (
-    <aside className="app-info-card" aria-label={ui.appInfoLabel}>
-      <div className="beta-notice" role="note">
-        {ui.betaNotice}
-      </div>
-      <dl className="app-info-list">
-        <div>
-          <dt>{ui.versionLabel}</dt>
-          <dd>{APP_INFO.version}</dd>
-        </div>
-        <div>
-          <dt>{ui.lastUpdatedLabel}</dt>
-          <dd>{APP_INFO.lastUpdated}</dd>
-        </div>
-      </dl>
-      <p>
-        {ui.maintainedOnBefore}
-        <a href="https://github.com/PatrickFrankAIU/APA-Coach" target="_blank" rel="noreferrer">{ui.maintainedOnLink}</a>
-        {ui.maintainedOnAfter}
-      </p>
-      <p>
-        {ui.reportProblemsTo}
-        <a href={`mailto:${APP_INFO.supportEmail}`}>{APP_INFO.supportEmail}</a>
-      </p>
-      <p><em>{ui.reportProblemsHint}</em></p>
-      <div className="app-resources">
-        <h2>{ui.resourcesHeading}</h2>
-        <ul>
-          {APP_INFO.resources.map((resource) => (
-            <li key={resource.url}>
-              <a href={resource.url} target="_blank" rel="noreferrer">
-                {resource.label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </aside>
   );
 }
 
@@ -636,42 +579,43 @@ function App() {
   const [screen, setScreen] = useState("paste");
   const [report, setReport] = useState(null);
   const [error, setError] = useState("");
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isCheckingLinks, setIsCheckingLinks] = useState(false);
-  const analysisToken = useRef(0);
+  // Bumped by every new Check, so a „Links prüfen“ answer that arrives after
+  // the student moved on is dropped.
+  const checkToken = useRef(0);
 
   // Runs the Check on the current text and shows the results screen. Used by
   // „Prüfen“ on the paste screen and by „Erneut prüfen“ on the results screen.
   // Offline: no DOI or URL is looked up here (see checkLinks).
-  function checkPastedText() {
-    ++analysisToken.current;
+  function runCheck() {
+    ++checkToken.current;
     setScreen("results");
     setError("");
     setIsCheckingLinks(false);
     try {
-      setReport(analyzePastedText(text, listMode));
-    } catch (analysisError) {
-      setError(analysisError.message || ui.checkFailed);
+      setReport(checkPastedText(text, listMode));
+    } catch (checkError) {
+      setReport(null);
+      setError(checkError.message || ui.checkFailed);
     }
   }
 
   // „Links prüfen“: the only thing that touches the network, and only on click.
   async function checkLinks() {
     if (!report) return;
-    const token = analysisToken.current;
+    const token = checkToken.current;
     setIsCheckingLinks(true);
     try {
       const withLinks = await verifyLinks(report);
-      if (token === analysisToken.current) setReport(withLinks);
+      if (token === checkToken.current) setReport(withLinks);
     } finally {
-      if (token === analysisToken.current) setIsCheckingLinks(false);
+      if (token === checkToken.current) setIsCheckingLinks(false);
     }
   }
 
   // „Text bearbeiten“: back to the paste box, with the text kept.
   function editText() {
-    analysisToken.current += 1;
-    setIsAnalyzing(false);
+    checkToken.current += 1;
     setIsCheckingLinks(false);
     setScreen("paste");
     setReport(null);
@@ -694,23 +638,21 @@ function App() {
           <PasteBox
             text={text}
             listMode={listMode}
-            isAnalyzing={isAnalyzing}
             onTextChange={setText}
             onListModeChange={setListMode}
-            onCheck={checkPastedText}
+            onCheck={runCheck}
           />
         )}
       </header>
 
-      {!report ? <AppInfoCard /> : null}
       {isCheckingLinks ? <p className="notice" role="status" aria-live="polite">{ui.verifyingLinks}</p> : null}
       {error ? (
         <p className="error" role="alert">
           {error}
         </p>
       ) : null}
-      {onResultsScreen && !report && !isAnalyzing ? (
-        <ResultsToolbar isAnalyzing={isAnalyzing} onEdit={editText} onRecheck={checkPastedText} />
+      {onResultsScreen && !report ? (
+        <ResultsToolbar onEdit={editText} onRecheck={runCheck} />
       ) : null}
       {onResultsScreen && report ? (
         <Report
@@ -718,21 +660,18 @@ function App() {
           report={report}
           toolbar={
             <ResultsToolbar
-              isAnalyzing={isAnalyzing}
               hasReport
               isCheckingLinks={isCheckingLinks}
               onEdit={editText}
-              onRecheck={checkPastedText}
+              onRecheck={runCheck}
               onCheckLinks={checkLinks}
             />
           }
         />
       ) : null}
-      {report ? <AppInfoCard /> : null}
       <footer className="app-footer">
-        <p>{ui.footerCopyright}</p>
         <p>{ui.footerLicense}</p>
-        <AboutBox version={APP_INFO.version} />
+        <AboutBox version={VERSION} />
       </footer>
     </div>
   );

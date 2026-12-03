@@ -2,29 +2,25 @@
 
 # APA Coach
 
-A client-side tool for checking APA 7 formatting in Word documents. Upload a `.docx` file and get an instant report. Runs entirely within the browser — your paper never leaves your device. Report can be printed to a PDF.
+A Windows desktop app that checks the in-text citations and the Reference list of text a psychology student pastes in, following APA 7 with German terms, and highlights where the problems are. The interface is German only. The Pasted text never leaves the PC: the only network access is „Links prüfen“, on click, and it sends only the DOIs and URLs of the Reference list (ADR 0002).
 
-> **Note:** APA Coach is in active development. Always review your paper manually before submitting.
+This is a fork of [APA Coach by Patrick Frank](https://github.com/PatrickFrankAIU/APA-Coach), ported to German and wrapped in a Tauri shell. Its version numbering restarts at **0.1.0**.
 
-**Version 1.4.3** — Last updated September 29, 2026
+Licensed under the [GNU General Public License v3.0](LICENSE). You are free to use, modify, and distribute this software, but any distributed version — including modified versions — must also be released under the GPL v3.0 with source code available.
 
-Contact pfrank@aiuniv.edu with questions, comments, or bug reports.
-
-Licensed under the [GNU General Public License v3.0](LICENSE). You are free to use, modify, and distribute this software, but any distributed version — including modified versions — must also be released under the GPL v3.0 with source code available. It may not be used as the basis for proprietary closed-source software.
+Terms used in code and docs are defined in [GLOSSARY.md](GLOSSARY.md); decisions are in [docs/adr/](docs/adr/).
 
 ---
 
 ## What it does
 
-APA Coach reads the formatting metadata inside a `.docx` file and checks it against APA 7th edition requirements. It produces a report organized into three categories:
+The student pastes plain text (a section, a whole paper or only the Reference list) and clicks „Prüfen“. One Check runs every Rule over the Pasted text and shows:
 
-- **Failed** — formatting errors that should be corrected before submission
-- **Review** — items that may be correct but couldn't be fully verified from the file alone (e.g., a DOI that resolves to a different source, or a page break that couldn't be confirmed)
-- **Passed** — items that meet APA expectations
+- **Markierter Text** (Annotated view): the Pasted text with every Finding highlighted; clicking a highlight explains it.
+- **Rule cards**, grouped by status: „Nicht erfüllt“ (fail), „Überprüfen“ (review), „Erfüllt“ (pass).
+- **„Als PDF speichern“**: the Annotated view and the Rule cards as an A4 PDF, with numbered notes for each Finding.
 
-Each result card explains what was found, what APA expects, and (for failures) step-by-step instructions for fixing the issue in Microsoft Word.
-
-The report can be printed or saved as a PDF directly from the browser using the Print / Save as PDF button in the Report Summary card.
+Formatting (margins, fonts, spacing, italics) is not checked: the input is plain text (ADR 0003, ADR 0005).
 
 ---
 
@@ -32,7 +28,7 @@ The report can be printed or saved as a PDF directly from the browser using the 
 
 | Check | What it verifies |
 |---|---|
-| References page | Detects a References page near the end of the document |
+| References page | Detects the Reference list heading („Literaturverzeichnis", „Literatur" or „Referenzen"); without one, the student says whether the Pasted text is Fließtext or Literaturverzeichnis |
 | In-text citations | At least one (Author, Year) citation found in the body |
 | Personal communication | „persönliche Mitteilung" with initials and a German date (3. März 2024); flags English "personal communication" and any personal communication that also appears in the Literaturverzeichnis |
 | Secondary citations | Secondary citations use „zitiert nach" (or „zit. nach"); flags English "as cited in" |
@@ -62,22 +58,22 @@ The report can be printed or saved as a PDF directly from the browser using the 
 | Reference abbreviation convention | Each Reference entry's language (German or English) is detected; German entries use „Hrsg.", „Aufl." and „S.", English entries may use „Eds.", „ed." and „pp."; flags English entries that mix the two conventions within the list |
 | Reference publisher location | Flags APA 6 publisher locations („Göttingen: Hogrefe"); APA 7 names only the publisher |
 | Reference access phrase | Flags APA 6 „Zugriff am …" and „Verfügbar unter" before URLs; „Abgerufen am …, von" stays allowed |
-| Reference link verification | DOIs are verified against CrossRef — flags mismatches where the DOI resolves to a different source than the reference claims; URLs cannot be verified from the browser (status codes are inaccessible via cross-origin fetch) and are noted for manual review |
-| Unconverted markup symbols | Flags markdown asterisks (`*word*`, `**word**`) left in the document from AI-generated or pasted content that should be converted to Word formatting |
+| Reference link verification | Only on „Links prüfen“: DOIs are looked up at Crossref (and, if Crossref doesn't know them, at the doi.org handle API) and URLs are requested from the desktop app. Flags dead links and Crossref records whose title, first author or year don't match the entry; links that couldn't be reached are reported as „konnte nicht geprüft werden“, not as errors |
+| Unconverted markup symbols | Flags markdown asterisks (`*word*`, `**word**`) left in the Pasted text from AI-generated or copied content |
 
 ---
 
 ## How it works
 
-APA Coach runs entirely in the browser using three layers:
+APA Coach has four layers:
 
-1. **Check entry point** (`src/check.js`) — `check(text, listMode?)` takes the pasted plain text, splits it into paragraphs (`src/checks/splitPastedText.js`, one paragraph per line) and runs every Rule. It is pure and synchronous: no DOM, no network, so it runs the same in Node (`npm test`) and in the browser.
+1. **Check entry point** (`src/check.js`) — `check(text, listMode?)` takes the pasted plain text, splits it into paragraphs (`src/checks/splitPastedText.js`, one paragraph per line) and runs every Rule. It is pure and synchronous: no DOM, no network, so it runs the same in Node (`npm test`) and in the webview.
 
-2. **Checking** (`src/checks/checkApaFormatting.js`) — Each APA rule is implemented as a separate deterministic function. Checks produce a structured result object with a status (`fail`, `review`, or `pass`), human-readable found/expected text, diagnostic details, and how-to-fix steps. No AI or heuristic guessing — only values that can be read from the file are evaluated; anything else is flagged as unverifiable rather than assumed.
+2. **Rules** (`src/checks/checkApaFormatting.js`) — Each APA Rule is a separate deterministic function. It returns a structured result with a status (`fail`, `warn`, `review`, `pass` or `skipped`), its Findings with character positions in the Pasted text, and how-to-fix steps. All German text comes from `src/strings/de.js`. No AI or heuristic guessing — anything that can't be decided from the text is reported for review rather than assumed.
 
-3. **Reference link verification** („Links prüfen“) — Runs only when the student clicks the button. `linkTargets(text, listMode?)` in `src/check.js` picks each Reference entry's DOI (or else its URL); only these go to the Rust command `verify_links` (`src-tauri/src/link_lookup.rs`), never the text. DOIs are looked up at the [Crossref API](https://api.crossref.org), identified as `APA-Coach-Desktop (+https://github.com/christian-hofstetter/APA-Coach)` with no email address (ADR 0002); URLs get a real request. The pure function `link_verdict` (`src-tauri/src/link_verdict.rs`, tested with `cargo test`) maps 404, 410 or a missing domain to dead, blocks and timeouts to „konnte nicht geprüft werden“, and 2xx/3xx to OK. `checkLinks(text, listMode?, lookup)` turns dead links and Crossref title/author/year mismatches into Findings on the Reference entry. Up to 5 lookups run at once, bounded by a 13-second overall deadline.
+3. **Reference link verification** („Links prüfen“) — Runs only when the student clicks the button. `linkTargets(text, listMode?)` in `src/check.js` picks each Reference entry's DOI (or else its URL); only these go to the Rust command `verify_links` (`src-tauri/src/link_lookup.rs`), never the text. DOIs are looked up at the [Crossref API](https://api.crossref.org), identified as `APA-Coach-Desktop (+https://github.com/christian-hofstetter/APA-Coach)` with no email address (ADR 0002); URLs get a real request. The pure functions in `src-tauri/src/link_verdict.rs` (tested with `cargo test`) decide the verdict: for a URL, 404, 410 or a missing domain is dead, blocks and timeouts are „konnte nicht geprüft werden“, and 2xx/3xx is OK. A DOI that Crossref doesn't know may be registered with another agency (DataCite, mEDRA …), so it is then looked up at the [doi.org handle API](https://doi.org/api/handles/10.1000/182); it is dead only if the handle is not found there either. `checkLinks(text, listMode?, lookup)` turns dead links and Crossref title/author/year mismatches into Findings on the Reference entry. Up to 5 lookups run at once, bounded by a 13-second overall deadline.
 
-4. **UI** (`src/browser/main.jsx`) — A React interface renders the structured report. Results are grouped by status, with color-coded badges and expandable fix instructions. A print stylesheet produces a clean paginated PDF when the student uses the Print / Save as PDF button.
+4. **UI** (`src/browser/main.jsx`) — A React interface renders the CheckResult: the Annotated view, and the Rules grouped by status with expandable fix instructions. A print stylesheet produces the A4 PDF for „Als PDF speichern“.
 
 ---
 
@@ -109,7 +105,7 @@ Linux builds are for development only.
 
 ## Privacy
 
-Files are processed locally in your browser using the [File API](https://developer.mozilla.org/en-US/docs/Web/API/File_API). Nothing is uploaded, stored, or transmitted. Closing the tab clears everything.
+The Pasted text is checked locally and never stored or transmitted (ADR 0002). There is no analytics. The webview runs incognito, so nothing is kept on disk between sessions, and its Content Security Policy allows no remote origins: the only network access is the Rust command behind „Links prüfen“, which sends the Reference list's DOIs and URLs and no email address.
 
 ---
 
@@ -134,7 +130,8 @@ npm run build
 ## Tech stack
 
 - [Vite](https://vitejs.dev/) + [React](https://react.dev/) — build tooling and UI
-- [Node.js](https://nodejs.org/) — runtime for local development
+- [Tauri v2](https://v2.tauri.app/) + Rust — desktop shell and the link lookup
+- [Node.js](https://nodejs.org/) — runtime for local development and tests
 
 ---
 
@@ -156,35 +153,4 @@ See the [LICENSE](LICENSE) file for details.
 
 ## Changelog
 
-**v1.4.3** — July 24, 2026
-Added two new checks: Citation alphabetical order (APA 8.12 — flags multi-source parentheticals not sorted alphabetically by author, and shows the corrected order) and Citation title format (APA 8.14 — flags a no-author citation whose italics/quotation-mark formatting doesn't match its reference entry). Both are only emitted when the paper contains an applicable case. Extended the regression fixture to also cover `testingperfect.docx`, confirming neither new check produces a false positive on a clean paper. Updated "Citation multiple sources" to note that sources must also be alphabetical, and fixed its example, which was itself out of order.
-
-**v1.4.2** — July 24, 2026
-Fixed citation/reference matching false positives: canonicalized name matching (diacritics, quotes, title-based keys, "et al." variants) so a malformed citation or a no-author title citation no longer produces a spurious unmatched/uncited result. Added an anchored fallback for references missing parentheses around the year, and fixed a reference-segmentation bug where such entries were silently merged into the previous entry. Added a year-mismatch message to Unmatched citations. Split Reference hanging indent into that check plus a new Reference completeness check. Added stable per-category issue numbering to the report. Added a regression fixture (wired into `npm test`) that locks in exact check counts for a sample paper and re-runs the pipeline 10x to guard determinism.
-
-**v1.4.1** — July 3, 2026
-Beta tester feedback round: improved reference parser to correctly classify Frontiers/PLoS-style journal articles (volume:article format) and "Available at:" entries, resolving spurious "review" status on the Reference italics check. Added new References alphabetical order check. Reordered report categories to Paper formatting → Citations → References. Updated instructions for Reference title capitalization, Reference italics, Reference punctuation, and References page checks for clarity. Fixed dead link in Reference authors help resources.
-
-**v1.4.0** — June 27, 2026
-Added 9 new checks based on library reviewer testing: heading numbering, heading capitalization, heading bold, heading level alignment, references start on new page, references numbered, citation comma, reference DOI format, and reference forbidden phrases. Fixed false positives in citation matching, reference italics, and title-case detection. Renamed "Inline citations" to "In-text citations". Full details in [edgecases.md](edgecases.md) and [CHANGELOG.md](CHANGELOG.md).
-
-**v1.3.0–1.3.2** — May 23, 2026
-Report Summary navigation index with per-category counts and clickable links. Color-coded summary cards. Category headings with Back to top links. Fixed paragraph spacing false positive when only one spacing side is explicitly set.
-
-**v1.2.0** — May 23, 2026
-Reference author checks expanded: detects missing space between initials, first-name-first order, lowercase name particles, all-caps last names, and full first names instead of initials. Per-reference callouts in author, year, and title capitalization cards. Fixed run boundary spaces and book-chapter classification.
-
-**v1.1.0** — May 22, 2026
-Added reference author format checks, reference title capitalization, unconverted markup symbols detection, and broken reference merging. Renamed "References formatting" to "Reference hanging indent."
-
-**v1.0.0** — May 21, 2026
-First stable release. Added CITATION.cff. Removed Beta label.
-
-**v0.9.x** — May 11–20, 2026
-PWA support and offline mode, print/save as PDF, reference link verification via CrossRef API, GoatCounter analytics, and session restore.
-
-**v0.8.x** — May 10–11, 2026
-Reference link verification (DOI via CrossRef, URL liveness). Fixed URL verification false positive for CORP-blocked sites.
-
-**v0.1.0–0.7.x** — May 1–9, 2026
-Initial release through PWA launch. Core APA checks, visual examples on fail cards, page numbering check, unapproved source check, compact header, and session restore.
+This fork starts at 0.1.0. Upstream's history (v0.1.0–v1.4.3, the web app) is in [CHANGELOG.md](CHANGELOG.md).
