@@ -34,14 +34,16 @@ The report can be printed or saved as a PDF directly from the browser using the 
 |---|---|
 | References page | Detects a References page near the end of the document |
 | In-text citations | At least one (Author, Year) citation found in the body |
-| Personal communication | Flags personal communication citations and confirms they are not listed in References |
-| Secondary citations | Flags "as cited in" usage; APA discourages secondary citations |
-| Citation ampersand | Inside parenthetical citations, "&" must be used between authors; "and" is used in narrative citations |
-| Citation et al. format | "et al." must be spelled with a period after "al" and no period after "et" |
+| Personal communication | „persönliche Mitteilung" with initials and a German date (3. März 2024); flags English "personal communication" and any personal communication that also appears in the Literaturverzeichnis |
+| Secondary citations | Secondary citations use „zitiert nach" (or „zit. nach"); flags English "as cited in" |
+| Citation ampersand | „&" inside parenthetical citations, „und" in running text |
+| Citation et al. format | „et al." from three authors on (APA 7), never „u. a.", spelled with a period after "al" only |
 | Citation comma | Commas are present between author and year: (Author, Year); no trailing commas after year |
-| Citation no-date format | "n.d." must be lowercase with periods after each letter when a source has no date |
-| Citation page format | Uses "p." for a single page and "pp." for a page range — not "pg." or "pgs." |
-| Citation multiple sources | Multiple sources in one parenthetical are separated by semicolons: (Smith, 2020; Jones, 2021) |
+| Citation no-date format | No date is written „n. d."; flags "n.d.", "N.D.", „o. J." and similar |
+| Citation page format | Page references use „S."; flags "p.", "pp.", "pg." and „Seite" |
+| Citation in press | Unpublished works are cited „in Druck"; flags "in press" and „im Druck" |
+| Citation multiple sources | Multiple sources in one parenthetical are separated by semicolons: (Markos, 1999; Traxel, 1974) |
+| Citation alphabetical order | Multiple sources in one parenthetical are in alphabetical order, umlauts sorted as their base letter |
 | Citation year suffix | When two works by the same author share a year, both citation and reference entry carry the same letter suffix (2020a, 2020b) |
 | Reference completeness | Flags broken reference entries split across paragraphs and bare-URL entries |
 | Uncited references | Every reference entry has a matching in-text citation |

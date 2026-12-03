@@ -273,10 +273,30 @@ const rules = {
     name: "Komma zwischen Autor und Jahr",
     category: "citations",
     howToFix: [
-        "APA citations require a comma between the author name and the year.",
-        "Parenthetical: (Li, 2024) not (Li 2024); (Smith et al., 2022) not (Smith et al 2022).",
-        "Narrative: Smith et al. (2023) not Smith et al. (2023,) — no comma after the year.",
+        "Zwischen Autorenname und Jahr steht ein Komma: (Markos, 1999), nicht (Markos 1999).",
+        "Auch nach „et al.“: (Wanek et al., 2009).",
+        "Nach dem Jahr steht kein Komma, wenn nichts mehr folgt: Funke et al. (2013), nicht (2013,).",
     ],
+    card: {
+      expected: "Zwischen Autorenname und Jahr steht ein Komma: (Markos, 1999).",
+      foundPass: "Die Kommas in den Zitationen stehen richtig.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Zitation hat ein fehlendes oder überzähliges Komma."
+          : `${count} Zitationen haben ein fehlendes oder überzähliges Komma.`,
+    },
+    findings: {
+      "missing-comma": {
+        message: "Zwischen Autorenname und Jahr fehlt das Komma.",
+        howToFix: "Setze ein Komma vor das Jahr.",
+        example: (text) => text.replace(/([^,\s(])\s+(\d{4}[a-z]?|n\.\s?d\.)/gu, "$1, $2"),
+      },
+      "trailing-comma": {
+        message: "Nach dem Jahr steht ein überzähliges Komma.",
+        howToFix: "Lösche das Komma nach dem Jahr.",
+        example: (text) => text.replace(/,\s*\)$/, ")"),
+      },
+    },
   },
   "citation-no-date": {
     name: "Zitationen ohne Datum („n. d.“)",
@@ -353,26 +373,71 @@ const rules = {
     name: "Mehrere Quellen in einer Zitation",
     category: "citations",
     howToFix: [
-        "When citing multiple sources in one parenthetical, separate them with a semicolon: (Jones, 2021; Smith, 2020).",
-        "List multiple sources in alphabetical order by the first author's last name.",
+        "Mehrere Quellen in einer Klammer trennst du mit einem Semikolon: (Markos, 1999; Traxel, 1974).",
+        "Sortiere die Quellen alphabetisch nach dem Nachnamen des ersten Autors.",
     ],
+    card: {
+      expected: "Mehrere Quellen in einer Klammer werden durch Semikolons getrennt: (Markos, 1999; Traxel, 1974).",
+      foundPass: "Mehrere Quellen in einer Klammer sind richtig getrennt.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Zitation trennt mehrere Quellen mit einem Komma statt einem Semikolon."
+          : `${count} Zitationen trennen mehrere Quellen mit einem Komma statt einem Semikolon.`,
+    },
+    findings: {
+      "comma-separated": {
+        message: "Mehrere Quellen in einer Klammer werden durch ein Semikolon getrennt, nicht durch ein Komma.",
+        howToFix: "Setze zwischen die Quellen ein Semikolon.",
+        example: (text) => text.replace(/(\d{4}[a-z]?),\s+(?!S\.\s*\d)(?=\p{Lu})/gu, "$1; "),
+      },
+    },
   },
   "citation-alphabetical-order": {
     name: "Reihenfolge mehrerer Quellen in einer Zitation",
     category: "citations",
     howToFix: [
-        "Within one parenthetical, sort the sources alphabetically by the first author's last name (or by title for a no-author source).",
-        "If the same author appears more than once, list their works in order by year: (Smith, 2020, 2023).",
-        "Use the corrected order shown for each citation listed below.",
+        "Sortiere die Quellen in einer Klammer alphabetisch nach dem Nachnamen des ersten Autors (bei Quellen ohne Autor nach dem Titel).",
+        "Umlaute zählen wie der Grundbuchstabe: ä wie a, ö wie o, ü wie u.",
+        "Mehrere Arbeiten derselben Person ordnest du nach dem Jahr: (Jacoby, 1983a, 1983b).",
     ],
+    card: {
+      expected: "Mehrere Quellen in einer Klammer stehen alphabetisch wie im Literaturverzeichnis (ä wie a).",
+      foundPass: "Mehrere Quellen in einer Klammer stehen alphabetisch.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Zitation nennt ihre Quellen nicht alphabetisch."
+          : `${count} Zitationen nennen ihre Quellen nicht alphabetisch.`,
+    },
+    findings: {
+      order: {
+        message: "Die Quellen in dieser Klammer stehen nicht in alphabetischer Reihenfolge.",
+        howToFix: "Sortiere die Quellen alphabetisch nach dem ersten Nachnamen.",
+        example: (text, corrected) => corrected,
+      },
+    },
   },
   "citation-year-suffix": {
     name: "Jahreszusätze (2020a, 2020b)",
     category: "citations",
     howToFix: [
-        "When you cite two works by the same author(s) published in the same year, add a letter suffix: (Smith, 2020a) and (Smith, 2020b).",
-        "Make sure the same suffix appears in both the in-text citation and the reference entry.",
+        "Zitierst du mehrere Arbeiten derselben Autoren aus demselben Jahr, hängst du an die Jahreszahl einen Kleinbuchstaben: (Jacoby, 1983a, 1983b).",
+        "Derselbe Buchstabe muss auch in der Literaturangabe stehen: Jacoby, L. L. (1983a).",
     ],
+    card: {
+      expected: "Jahreszusätze (2020a, 2020b) stimmen zwischen Zitation und Literaturangabe überein.",
+      foundPass: "Alle Jahreszusätze haben eine passende Literaturangabe.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Zitation mit Jahreszusatz hat keine passende Literaturangabe."
+          : `${count} Zitationen mit Jahreszusatz haben keine passende Literaturangabe.`,
+    },
+    findings: {
+      "no-matching-reference": {
+        message: "Zu diesem Jahreszusatz gibt es im Literaturverzeichnis keine Literaturangabe mit demselben Buchstaben.",
+        howToFix: "Ergänze den Buchstaben in der Literaturangabe oder korrigiere ihn in der Zitation.",
+        example: "Jacoby, L. L. (1983a). … – im Text: (Jacoby, 1983a)",
+      },
+    },
   },
   "citation-title-format": {
     name: "Titel in Zitationen",

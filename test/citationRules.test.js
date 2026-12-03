@@ -242,6 +242,73 @@ test("„zitiert nach“ and „zit. nach“ give no Findings (GZ, HD)", () => {
   assertNoFindings(SECONDARY_CORRECT, "secondary-citations");
 });
 
+// ─── Multiple sources: semicolons, alphabetical order ───────────────────────
+
+const MULTIPLE_CORRECT = [
+  "Konkrete Wörter werden besser behalten (Jacoby, 1983a, 1983b; Paivio, 1971; Savin & Perchonock, 1965).",
+  "Mehrere Befunde stützen das (vgl. Gutmann, 2017; Özdemir, 2019; Wanek et al., 2009).",
+  "Auch hier gilt die Regel (Markos, 1999, S. 149; Traxel, 1974, S. 15).",
+].join("\n");
+
+test("sources separated by semicolons in alphabetical order give no Findings (GZ, HD Fall 4b)", () => {
+  assertNoFindings(MULTIPLE_CORRECT, "citation-multiple-sources");
+  assertNoFindings(MULTIPLE_CORRECT, "citation-alphabetical-order");
+});
+
+test("sources separated by a comma are a Finding on the citation, corrected to semicolons", () => {
+  const text = MULTIPLE_CORRECT.replace("(Markos, 1999, S. 149; Traxel, 1974, S. 15)", "(Markos, 1999, Traxel, 1974)");
+  const finding = assertOneFinding(text, "citation-multiple-sources", "comma-separated", "(Markos, 1999, Traxel, 1974)");
+  assert.equal(finding.example, "(Markos, 1999; Traxel, 1974)");
+});
+
+test("sources out of alphabetical order are a Finding on the citation, with the sorted order as the example", () => {
+  const text = MULTIPLE_CORRECT.replace("(vgl. Gutmann, 2017; Özdemir, 2019; Wanek et al., 2009)", "(vgl. Özdemir, 2019; Gutmann, 2017; Wanek et al., 2009)");
+  const finding = assertOneFinding(text, "citation-alphabetical-order", "order", "(vgl. Özdemir, 2019; Gutmann, 2017; Wanek et al., 2009)");
+  assert.equal(finding.example, "(vgl. Gutmann, 2017; Özdemir, 2019; Wanek et al., 2009)");
+});
+
+test("umlauts sort as their base letter: Özdemir before Paivio", () => {
+  assertNoFindings("Das ist bekannt (Özdemir, 2019; Paivio, 1971).", "citation-alphabetical-order");
+});
+
+// ─── Year suffixes (2020a, 2020b) ───────────────────────────────────────────
+
+const SUFFIX_BODY = ["Jacoby hat das gezeigt (Jacoby, 1983a, 1983b).", "Später bestätigt (Müller et al., 2020b)."];
+const SUFFIX_REFERENCES = [
+  "Jacoby, L. L. (1983a). Remembering the data. Journal of Verbal Learning and Verbal Behavior, 22(5), 485–508.",
+  "Jacoby, L. L. (1983b). Perceptual enhancement. Journal of Experimental Psychology, 9(1), 21–38.",
+  "Müller, J., Schäfer, B., & Weber, S. (2020a). Erster Titel. Hogrefe.",
+  "Müller, J., Schäfer, B., & Weber, S. (2020b). Zweiter Titel. Hogrefe.",
+];
+
+test("year suffixes that match the Reference list give no Findings (HD Fall 4a)", () => {
+  assertNoFindings(withReferences(SUFFIX_BODY, SUFFIX_REFERENCES), "citation-year-suffix");
+});
+
+test("a year suffix with no matching Reference entry is a Finding on that citation", () => {
+  const text = withReferences(SUFFIX_BODY, SUFFIX_REFERENCES.filter((entry) => !entry.includes("2020b")));
+  assertOneFinding(text, "citation-year-suffix", "no-matching-reference", "Müller et al., 2020b");
+});
+
+// ─── Comma between author and year ──────────────────────────────────────────
+
+test("citations with a comma between author and year give no Findings", () => {
+  assertNoFindings(PAGE_CORRECT, "citation-comma");
+});
+
+test("a missing comma between author and year is a Finding on the citation", () => {
+  const text = PAGE_CORRECT.replace("(Markos, 1999, S. 149)", "(Markos 1999, S. 149)");
+  const finding = assertOneFinding(text, "citation-comma", "missing-comma", "(Markos 1999, S. 149)");
+  assert.equal(finding.example, "(Markos, 1999, S. 149)");
+});
+
+test("all correct guide examples together give no Finding from any in-text citation Rule", () => {
+  const text = [AMPERSAND_CORRECT, ET_AL_CORRECT, PAGE_CORRECT, NO_DATE_CORRECT, IN_PRESS_CORRECT,
+    ...PERSONAL_BODY, MULTIPLE_CORRECT, ...SUFFIX_BODY, SECONDARY_CORRECT].join("\n");
+  // With listMode "body" only the in-text citation Rules (and the Markdown Rule) run.
+  assert.deepEqual(check(text, "body").findings.map((f) => `${f.ruleId}: ${f.text}`), []);
+});
+
 test("English „as cited in“ is a Finding on the phrase, corrected to „zitiert nach“", () => {
   const text = SECONDARY_CORRECT.replace("zitiert nach", "as cited in");
   const finding = assertOneFinding(text, "secondary-citations", "english-phrase", "as cited in");
