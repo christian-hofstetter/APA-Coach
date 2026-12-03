@@ -71,6 +71,29 @@ test("„n. d.“ citations match a Reference entry without a date", () => {
   assert.deepEqual(ruleResult(text, "Uncited references").details, []);
 });
 
+test("„&“ between umlaut names in a narrative citation is caught like any other", () => {
+  const text = pasted("Wie Müller & Schäfer (2020) zeigen.", GERMAN_REFERENCES.slice(0, 1));
+  const english = pasted("As Smith & Jones (2020) show.", [
+    "Smith, A., & Jones, B. (2020). Title. Journal, 12(3), 45-67. https://doi.org/10.1000/xyz123",
+  ]);
+  assert.equal(ruleResult(english, "Citation ampersand").status, "fail");
+  assert.equal(ruleResult(text, "Citation ampersand").status, "fail");
+});
+
+test("a surname starting with an umlaut sorts by its base letter", () => {
+  const references = [
+    "Ohm, B. (2018). Titel. Hogrefe. https://doi.org/10.1000/a",
+    "Özdemir, A. (2019). Ein Buch. Hogrefe. https://doi.org/10.1000/abc456",
+    "Schäfer, Ü. (2020). Titel. Hogrefe. https://doi.org/10.1000/b",
+  ];
+  assert.deepEqual(ruleResult(pasted("Text.", references), "References alphabetical order").details, []);
+});
+
+test("Markdown emphasis around a word starting with an umlaut is caught", () => {
+  const text = pasted("Das ist *Überzeugung* pur.", [UNRELATED_REFERENCE]);
+  assert.equal(ruleResult(text, "Unconverted markup symbols").status, "fail");
+});
+
 test("authors with umlauts and particles pass the Reference authors Rule", () => {
   const authors = ruleResult(pasted("Text.", GERMAN_REFERENCES), "Reference authors");
   assert.deepEqual(authors.details, []);

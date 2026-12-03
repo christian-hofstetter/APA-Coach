@@ -5,7 +5,9 @@ const {
   PARTICLE_SURNAME,
   AUTHOR_AND,
   STARTS_WITH_PARTICLE_RE,
+  NO_DATE,
   normalizeNoDate,
+  stripDiacritics,
 } = require("./nameTokens");
 
 const BARE_URL_ISSUE = "One or more entries appear to be bare URLs with no author, title, or year. APA references must include the author, publication year, title, and source — a URL alone is not a complete reference.";
@@ -403,7 +405,7 @@ function getHowToFix(rule) {
 }
 
 function isReferencesHeading(paragraph) {
-  const text = paragraph.text.trim().replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, "").toLowerCase();
+  const text = paragraph.text.trim().replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "").toLowerCase();
   return text === "references" || text === "reference";
 }
 
@@ -459,14 +461,14 @@ function extractReferenceKey(text) {
   // Strip trailing initials glued without comma (e.g., "Laudon K.C." → "Laudon")
   let lastName = (commaIdx > 0 ? beforeYear.substring(0, commaIdx) : beforeYear)
     .trim()
-    .replace(/\s+[A-Z]\.(?:[A-Z]\.)*$/, "")
+    .replace(/\s+\p{Lu}\.(?:\p{Lu}\.)*$/u, "")
     .trim();
   // Recover a surname glued directly to initials with no comma, e.g.
   // "Cambra-FierroJ. J.BlascoM. F. …" → "Cambra-Fierro", "LiM." → "Li", "YangW." → "Yang".
   // The first initial is the first capital-then-period that follows a lowercase letter
   // (optionally with a space, to also handle "Smith J.").
   if (commaIdx <= 0) {
-    const glued = rawBefore.match(/^(.*?[a-zà-ÿ])(?=\s?[A-ZÀ-Ÿ]\.)/);
+    const glued = rawBefore.match(/^(.*?\p{Ll})(?=\s?\p{Lu}\.)/u);
     if (glued && glued[1].length >= 2) lastName = glued[1].trim();
   }
   if (!lastName || lastName.length < 2) return null;
@@ -557,7 +559,7 @@ function classifyReferenceKind(parsed) {
   if (/\bIn\s+[^.]*\(Eds?\.\)/i.test(source) || /\bIn\s+[^.]*\(Eds?\.\)/i.test(title)) {
     return "book-chapter";
   }
-  if (/^\s*In\s+[A-Z]/.test(source)) {
+  if (/^\s*In\s+\p{Lu}/u.test(source)) {
     return "book-chapter";
   }
 
@@ -656,7 +658,7 @@ function isReferenceCited(key, bodyText, citationKeys) {
   const { lastName, year } = key;
   const escaped = lastName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const yearPat = year === "n.d." ? "n\\.\\s?d\\." : year.replace(/[a-z]$/, "") + "[a-z]?";
-  const strict = new RegExp(`(?<![a-zA-Z])${escaped}(?:\\s+et\\s+al\\.?)?[^\\n.]{0,40}${yearPat}`, "i");
+  const strict = new RegExp(`(?<!\\p{L})${escaped}(?:\\s+et\\s+al\\.?)?[^\\n.]{0,40}${yearPat}`, "iu");
   if (strict.test(bodyText)) return true;
   // Fallback: name and year appear within 100 chars (catches typos like "toGrandNode(2020)")
   const nameIdx = bodyText.search(new RegExp(escaped, "i"));
@@ -796,7 +798,7 @@ function mergeReferenceGroup(group) {
     const cont = group[i].text;
     // Preserve hyphenated word breaks (e.g. "E-" + "Commerce" → "E-Commerce")
     // otherwise join with a space
-    if (/\-$/.test(text.trimEnd()) && /^[A-Za-z]/.test(cont.trimStart())) {
+    if (/\-$/.test(text.trimEnd()) && /^\p{L}/u.test(cont.trimStart())) {
       text = text.trimEnd() + cont.trimStart();
     } else {
       text = text.trimEnd() + " " + cont.trimStart();
@@ -819,7 +821,7 @@ function looksLikeIncompleteEnd(text) {
 function looksLikeContinuationStart(text) {
   const trimmed = text.trim();
   if (!trimmed) return false;
-  return /^[a-z]/.test(trimmed) || /^(https?:\/\/|www\.|doi:)/.test(trimmed);
+  return /^\p{Ll}/u.test(trimmed) || /^(https?:\/\/|www\.|doi:)/.test(trimmed);
 }
 
 function hasBrokenReferenceEntries(referenceParagraphs) {
@@ -1327,7 +1329,7 @@ function checkUnconvertedMarkup(extracted, referencesHeading) {
     const text = p.text;
     // Match paired asterisks or double-asterisks around at least one letter
     // Require a letter immediately after the opening marker to avoid lone * used as a bullet
-    if (/\*\*[A-Za-z][^*\n]*\*\*/.test(text) || /\*[A-Za-z][^*\n]*\*/.test(text)) {
+    if (/\*\*\p{L}[^*\n]*\*\*/u.test(text) || /\*\p{L}[^*\n]*\*/u.test(text)) {
       failures.push(p);
       const preview = text.trim().length > 70 ? text.trim().slice(0, 70) + "…" : text.trim();
       details.push(`Markdown asterisks found: "${preview}"`);
@@ -1737,12 +1739,12 @@ function checkReferenceTitleCapitalization(extracted, referencesHeading) {
       afterColon = word.endsWith(":") || word.endsWith("—");
 
       // First word after a colon should be capitalized (subtitle start).
-      if (wasAfterColon && /^[a-zà-ÿ]/.test(bare)) subtitleLowercase = true;
+      if (wasAfterColon && /^\p{Ll}/u.test(bare)) subtitleLowercase = true;
 
       if (isSkipped) { consecutiveCaps = 0; continue; }
       // Acronyms (all-caps, 2+ chars) are legitimate in any case style
       if (bare.length > 1 && bare === bare.toUpperCase()) { consecutiveCaps = 0; continue; }
-      if (/^[A-ZÀ-Ÿ]/.test(bare)) {
+      if (/^\p{Lu}/u.test(bare)) {
         consecutiveCaps++;
         if (consecutiveCaps > maxConsecutiveCaps) maxConsecutiveCaps = consecutiveCaps;
       } else {
@@ -1915,9 +1917,9 @@ function checkReferencesAlphabeticalOrder(extracted, referencesHeading) {
     const parsed = parseReferenceEntry(p);
     const raw = (parsed.authorsRaw || "").trim().replace(/\.\s*$/, "");
     const commaIdx = raw.indexOf(",");
-    const sortKey = (commaIdx > 0 ? raw.slice(0, commaIdx) : raw)
+    const sortKey = stripDiacritics(commaIdx > 0 ? raw.slice(0, commaIdx) : raw)
       .toLowerCase()
-      .replace(/^[^a-z]+/, "");
+      .replace(/^[^\p{L}]+/u, "");
     return { p, sortKey, text: p.text.trim() };
   });
 
@@ -2137,7 +2139,7 @@ function checkPersonalCommunications(extracted, referencesHeading) {
     const issues = [];
     // Must have initials + last name before "personal communication"
     const beforePhrase = inner.replace(/\bpersonal\s+communication\b.*/i, "").trim().replace(/,\s*$/, "");
-    if (!/^[A-Z]\.\s/.test(beforePhrase)) {
+    if (!/^\p{Lu}\.\s/u.test(beforePhrase)) {
       issues.push("include the person's full initials and last name (e.g., J. A. Smith)");
     }
     // Must have a specific date (month + day or month alone + year) after the phrase
@@ -2181,14 +2183,14 @@ function checkCitationAmpersandUsage(extracted, referencesHeading) {
     const inner = m[1];
     if (!/\b\d{4}[a-z]?\b|n\.\s?d\./.test(inner)) continue;
     if (/\bpersonal\s+communication\b/i.test(inner)) continue;
-    if (/\band\s+[A-Z]/i.test(inner)) {
+    if (/\band\s+\p{L}/iu.test(inner)) {
       const preview = m[0].length > 60 ? m[0].slice(0, 60) + "…)" : m[0];
       issues.push({ type: "and-in-parens", preview });
     }
   }
 
   // Wrong: "&" in narrative before (Year) — Author & Author (YYYY)
-  const narrativeAmpRe = /([A-Z][a-zA-Z'-]+)\s+&\s+([A-Z][a-zA-Z'-]+)\s+\((?:\d{4}[a-z]?|n\.\s?d\.)/g;
+  const narrativeAmpRe = new RegExp(`(${SURNAME})\\s+&\\s+(${PARTICLE_SURNAME})\\s+\\((?:\\d{4}[a-z]?|${NO_DATE})`, "gu");
   while ((m = narrativeAmpRe.exec(bodyText)) !== null) {
     const preview = bodyText.slice(m.index, m.index + 60) + (m[0].length > 60 ? "…" : "");
     issues.push({ type: "amp-in-narrative", preview });
@@ -2280,7 +2282,7 @@ function checkCitationComma(extracted, referencesHeading) {
 
     // Missing comma: author-like content starts with a capital letter,
     // and a non-comma char is followed directly by a space and the year.
-    if (/^[A-ZÀ-Ÿ]/.test(content) && /[^,\s]\s+\d{4}[a-z]?/.test(content)) {
+    if (/^\p{Lu}/u.test(content) && /[^,\s]\s+\d{4}[a-z]?/.test(content)) {
       const key = `comma:${m[0]}`;
       if (!seen.has(key)) {
         seen.add(key);
