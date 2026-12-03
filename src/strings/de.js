@@ -49,6 +49,8 @@ const ui = {
   listModeBody: "Fließtext",
   listModeReferenceList: "Literaturverzeichnis",
   checking: "Prüfung läuft …",
+  checkLinks: "Links prüfen",
+  checkLinksHint: "Fragt die DOIs und URLs aus dem Literaturverzeichnis online ab. Dabei wird nur der Link gesendet, nie dein Text.",
   verifyingLinks: "Links werden geprüft …",
   checkFailed: "Der Text konnte nicht geprüft werden.",
 
@@ -127,12 +129,6 @@ const ui = {
     sourceLabel: "Quellcode dieser Fassung:",
     sourceUrl: "https://github.com/christian-hofstetter/APA-Coach",
     close: "Schließen",
-  },
-
-  offlineLinkCheck: {
-    expected: "Jede DOI sollte zur zitierten Quelle führen. Jede URL sollte erreichbar sein und zur zitierten Seite führen.",
-    foundText: "Keine Internetverbindung – die Links im Literaturverzeichnis wurden nicht geprüft. Die übrigen Ergebnisse sind vollständig.",
-    found: "Nicht geprüft (offline)",
   },
 };
 
@@ -571,7 +567,48 @@ const rules = {
   "reference-link-verification": {
     name: "Erreichbarkeit von DOIs und URLs",
     category: "references",
-    howToFix: [],
+    howToFix: [
+      "Öffne jede markierte DOI oder URL im Browser.",
+      "Falsche DOI: Suche die Quelle unter https://search.crossref.org oder in deiner Bibliotheksdatenbank und kopiere die DOI direkt von der Seite des Artikels.",
+      "Tote URL: Suche die neue Adresse der Seite oder eine archivierte Fassung unter https://web.archive.org.",
+      "Hinweis: Manche Verlage blockieren automatische Abfragen. Solche Links „konnten nicht geprüft werden“ – das heißt nicht, dass sie falsch sind. Prüfe sie selbst im Browser.",
+    ],
+    card: {
+      expected: "Jede DOI sollte zur zitierten Quelle führen. Jede URL sollte erreichbar sein.",
+      foundChecked: (count, findings) =>
+        findings === 0
+          ? `${count === 1 ? "1 Link" : `${count} Links`} im Literaturverzeichnis geprüft – keine Auffälligkeiten.`
+          : `${count === 1 ? "1 Link" : `${count} Links`} im Literaturverzeichnis geprüft, ${findings === 1 ? "1 Hinweis" : `${findings} Hinweise`}.`,
+      foundUnverifiable: (count) =>
+        count === 1
+          ? "1 Link konnte nicht geprüft werden (blockiert oder keine Antwort)."
+          : `${count} Links konnten nicht geprüft werden (blockiert oder keine Antwort).`,
+      foundOffline: "Keine Internetverbindung – die Links konnten nicht geprüft werden. Die übrigen Ergebnisse sind vollständig.",
+      foundNothing: "Im Literaturverzeichnis gibt es keine DOI oder URL zu prüfen.",
+      itemsLabel: "Konnte nicht geprüft werden:",
+      unverifiableItem: (value) => `${value} – konnte nicht geprüft werden; öffne den Link selbst im Browser.`,
+    },
+    findings: {
+      "doi-not-found": {
+        message: "Diese DOI ist bei Crossref nicht registriert. Wahrscheinlich ist sie falsch abgeschrieben.",
+        howToFix: "Kopiere die DOI direkt von der Seite des Artikels oder suche sie unter https://search.crossref.org.",
+        example: "Die DOI genau so übernehmen, wie sie auf der Seite des Artikels steht: https://doi.org/10.…",
+      },
+      "doi-mismatch": {
+        message: (text, { crossref, mismatches }) => {
+          const fields = mismatches.map((field) => ({ title: "Titel", author: "Autor", year: "Jahr" })[field]);
+          const record = [crossref.title && `„${crossref.title}“`, crossref.authorFamily, crossref.year].filter(Boolean).join(", ");
+          return `Laut Crossref gehört diese DOI zu: ${record}. ${fields.join(", ")} ${fields.length === 1 ? "passt" : "passen"} nicht zu deiner Literaturangabe. Bitte prüfe, ob die DOI zur richtigen Quelle gehört.`;
+        },
+        howToFix: "Öffne die DOI im Browser und vergleiche Titel, Autor und Jahr. Ist es eine andere Quelle, suche die richtige DOI unter https://search.crossref.org.",
+        example: (text, { crossref }) => crossref.title ? `Die DOI gehört zu „${crossref.title}“ – passt das zu deiner Quelle?` : text,
+      },
+      "url-dead": {
+        message: "Diese URL ist nicht erreichbar: Die Seite existiert nicht mehr (404/410) oder die Domain gibt es nicht.",
+        howToFix: "Suche die neue Adresse der Seite oder eine archivierte Fassung unter https://web.archive.org und ersetze die URL.",
+        example: "https://web.archive.org/web/2021/https://www.beispiel.de/seite",
+      },
+    },
   },
   "unconverted-markup": {
     name: "Markdown-Reste (*Text*)",

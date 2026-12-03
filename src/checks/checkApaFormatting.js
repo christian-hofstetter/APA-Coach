@@ -2032,12 +2032,12 @@ function getReferenceEntryLines(extracted, referencesHeading) {
 
 // A Finding at `index`/`length` in an entry's joined text. A span that runs
 // over a line break is cut at the end of its first line.
-function findingInEntry(id, kind, entry, index, length) {
+function findingInEntry(id, kind, entry, index, length, details) {
   let offset = 0;
   for (const line of entry.lines) {
     if (index <= offset + line.text.length) {
       const inLine = index - offset;
-      return findingInParagraph(id, kind, line, inLine, Math.min(length, line.text.length - inLine));
+      return findingInParagraph(id, kind, line, inLine, Math.min(length, line.text.length - inLine), details);
     }
     offset += line.text.length + 1;
   }
@@ -2206,6 +2206,170 @@ function checkReferenceTitleCapitalization(extracted, referencesHeading) {
   return finishEntryRule(id, entries, flaggedEntries, findings);
 }
 
+// ─── „Links prüfen“: DOI and URL lookups (ticket #14, ADR 0002) ──────────────
+//
+// The lookup itself runs in Rust (src-tauri/src/link_lookup.rs) and only when
+// the student clicks „Links prüfen“. Here: which DOI or URL of each Reference
+// entry is looked up, and how the Rust verdicts become Findings.
+
+// A DOI, with an optional https://doi.org/ or doi: prefix in the flagged span.
+const LINK_DOI_RE = /(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)?(10\.\d{4,}\/[^\s,)<>"]+)/iu;
+const LINK_URL_RE = /https?:\/\/[^\s,)<>"]+/giu;
+
+// The one link of a Reference entry that gets looked up: its DOI if it has one,
+// else its first URL. { kind, value, index, length } in the entry's joined text.
+function findEntryLink(entry) {
+  const doi = entry.text.match(LINK_DOI_RE);
+  if (doi) {
+    const span = doi[0].replace(/[.,;:]+$/u, "");
+    const value = doi[1].replace(/[.,;:]+$/u, "");
+    return { kind: "doi", value, index: doi.index, length: span.length };
+  }
+  for (const match of entry.text.matchAll(LINK_URL_RE)) {
+    const url = match[0].replace(/[.,;]+$/u, "");
+    if (/doi\.org/iu.test(url)) continue;
+    return { kind: "url", value: url, index: match.index, length: url.length };
+  }
+  return null;
+}
+
+function linkKey(kind, value) {
+  return `${kind}:${kind === "doi" ? value.toLowerCase() : value}`;
+}
+
+// The DOIs and URLs to send to the lookup, once each, in list order.
+function referenceLinkTargets(extracted, referencesHeading) {
+  if (!referencesHeading) return [];
+  const seen = new Set();
+  const targets = [];
+  for (const entry of getReferenceEntryLines(extracted, referencesHeading)) {
+    const link = findEntryLink(entry);
+    if (!link || seen.has(linkKey(link.kind, link.value))) continue;
+    seen.add(linkKey(link.kind, link.value));
+    targets.push({ kind: link.kind, value: link.value });
+  }
+  return targets;
+}
+
+const LINK_STOPWORDS = new Set([
+  "the", "a", "an", "of", "in", "on", "for", "and", "or", "to", "with",
+  "der", "die", "das", "des", "dem", "den", "ein", "eine", "einer", "eines", "und", "oder", "im", "zu", "zur", "zum", "von", "vom", "mit", "für", "bei", "auf",
+]);
+
+function linkWords(text) {
+  return stripDiacritics(text.toLocaleLowerCase("de"))
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .split(" ")
+    .filter((word) => word.length > 1 && !LINK_STOPWORDS.has(word));
+}
+
+// Share of the Crossref title's words that appear in the Reference entry.
+function titleCoverage(crossrefTitle, entryText) {
+  const titleWords = new Set(linkWords(crossrefTitle));
+  if (titleWords.size === 0) return 1;
+  const entryWords = new Set(linkWords(entryText));
+  let hits = 0;
+  for (const word of titleWords) if (entryWords.has(word)) hits++;
+  return hits / titleWords.size;
+}
+
+// "Müller", "Mueller" and "Muller" are the same name.
+function comparableName(name) {
+  return stripDiacritics(name.toLocaleLowerCase("de"))
+    .replace(/[^\p{L}]/gu, "")
+    .replace(/ae/gu, "a").replace(/oe/gu, "o").replace(/ue/gu, "u");
+}
+
+// Which of title, author and year differ between Crossref and the entry.
+function crossrefMismatches(work, entryText) {
+  const mismatches = [];
+  if (work.title && titleCoverage(work.title, entryText) < 0.75) mismatches.push("title");
+  const entryAuthor = comparableName(entryText.split(/[,(]/u)[0] ?? "");
+  const crossrefAuthor = comparableName(work.authorFamily ?? "");
+  if (entryAuthor && crossrefAuthor && !entryAuthor.includes(crossrefAuthor) && !crossrefAuthor.includes(entryAuthor)) {
+    mismatches.push("author");
+  }
+  const entryYear = entryText.match(/\((\d{4})[a-z]?[),]/u)?.[1];
+  if (entryYear && work.year && entryYear !== work.year) mismatches.push("year");
+  return mismatches;
+}
+
+// lookup: what the Rust command returned, { online, results: [{ kind, value,
+// verdict: "ok" | "dead" | "unverifiable", crossref: { title, authorFamily, year } | null }] }.
+// Dead DOIs and URLs are fail Findings; a Crossref record that doesn't match
+// the entry is a review Finding; a link that couldn't be verified is listed on
+// the card but is not a Finding.
+function checkReferenceLinks(extracted, referencesHeading, lookup) {
+  const id = "reference-link-verification";
+  const card = ruleText(id).card;
+  const entries = referencesHeading ? getReferenceEntryLines(extracted, referencesHeading) : [];
+  const verdicts = new Map((lookup?.results ?? []).map((result) => [linkKey(result.kind, result.value), result]));
+  const online = lookup?.online !== false;
+
+  const findings = [];
+  const unverifiable = [];
+  let checkedCount = 0;
+  let okCount = 0;
+  for (const entry of entries) {
+    const link = findEntryLink(entry);
+    if (!link) continue;
+    checkedCount++;
+    const result = verdicts.get(linkKey(link.kind, link.value));
+    const verdict = online ? result?.verdict ?? "unverifiable" : "unverifiable";
+    if (verdict === "dead") {
+      findings.push(findingInEntry(id, link.kind === "doi" ? "doi-not-found" : "url-dead", entry, link.index, link.length));
+    } else if (verdict === "unverifiable") {
+      unverifiable.push(link.value);
+    } else {
+      okCount++;
+      const mismatches = result.crossref ? crossrefMismatches(result.crossref, entry.text) : [];
+      if (mismatches.length > 0) {
+        findings.push(findingInEntry(id, "doi-mismatch", entry, link.index, link.length, { crossref: result.crossref, mismatches }));
+      }
+    }
+  }
+
+  let status;
+  let foundText;
+  if (!online) {
+    status = "skipped";
+    foundText = card.foundOffline;
+  } else if (checkedCount === 0) {
+    status = "skipped";
+    foundText = card.foundNothing;
+  } else if (okCount === 0 && findings.length === 0) {
+    status = "skipped";
+    foundText = card.foundUnverifiable(unverifiable.length);
+  } else {
+    status = findings.some((f) => f.kind !== "doi-mismatch") ? "fail" : findings.length > 0 ? "review" : "pass";
+    foundText = [card.foundChecked(checkedCount, findings.length), unverifiable.length > 0 ? card.foundUnverifiable(unverifiable.length) : null]
+      .filter(Boolean).join(" ");
+  }
+
+  const missingItems = unverifiable.map((value) => card.unverifiableItem(value));
+  return {
+    id,
+    status,
+    passed: status === "pass",
+    expected: card.expected,
+    expectedText: card.expected,
+    foundText,
+    applicable: checkedCount,
+    checked: checkedCount - unverifiable.length,
+    matched: okCount,
+    failed: findings.length,
+    unknown: unverifiable.length,
+    found: foundText,
+    applicableParagraphs: checkedCount,
+    details: missingItems,
+    howToFix: findings.length > 0 || missingItems.length > 0 ? getHowToFix(id) : [],
+    resources: [],
+    missingItems,
+    missingItemsLabel: card.itemsLabel,
+    findings,
+  };
+}
+
 // ─── Heading checks (numbered section headings) ──────────────────────────────
 
 // Minor words that may stay lowercase in Title Case (except as the first word).
@@ -2215,10 +2379,15 @@ function checkReferenceTitleCapitalization(extracted, referencesHeading) {
 // Reference list heading. When it does apply, the student has said what the
 // Pasted text is, so the References page Rule (and, for a bare Reference list,
 // the In-text citations Rule) would only be noise and is left out.
-function checkApaFormatting(extracted, { listMode } = {}) {
-  const hasReferenceListHeading = findReferenceListHeading(extracted.paragraphs) !== null;
+function resolveReferenceList(paragraphs, listMode) {
+  const hasReferenceListHeading = findReferenceListHeading(paragraphs) !== null;
   const listModeApplies = !hasReferenceListHeading && (listMode === "body" || listMode === "referenceList");
-  const referencesHeading = findReferencesHeadingNearEnd(extracted.paragraphs, listModeApplies ? listMode : undefined);
+  const referencesHeading = findReferencesHeadingNearEnd(paragraphs, listModeApplies ? listMode : undefined);
+  return { hasReferenceListHeading, listModeApplies, referencesHeading };
+}
+
+function checkApaFormatting(extracted, { listMode } = {}) {
+  const { hasReferenceListHeading, listModeApplies, referencesHeading } = resolveReferenceList(extracted.paragraphs, listMode);
 
   const bodyText = extracted.paragraphs
     .filter((p) => p.role !== "blank" && (!referencesHeading || p.index < referencesHeading.index))
@@ -2262,16 +2431,15 @@ function checkApaFormatting(extracted, { listMode } = {}) {
     checkUnconvertedMarkup(extracted),
   ].filter(Boolean); // some checks (e.g. Citation alphabetical order) return null when not applicable
 
-  const referenceGroups = referencesHeading
-    ? groupReferenceEntries(getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading))
-    : [];
-
-  return { checks, referenceGroups, hasReferenceListHeading };
+  return { checks, hasReferenceListHeading };
 }
 
 module.exports = {
   checkApaFormatting,
   findReferenceListHeading,
+  resolveReferenceList,
+  referenceLinkTargets,
+  checkReferenceLinks,
   checkReferencesPage,
   checkReferenceCompleteness,
   checkInlineCitations,

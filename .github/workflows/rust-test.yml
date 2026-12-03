@@ -1,0 +1,41 @@
+name: Rust tests
+
+# cargo test for the Tauri shell (src-tauri), e.g. the pure link verdict
+# function behind „Links prüfen“. No real network: the tests use synthetic
+# outcomes.
+on:
+  push:
+    branches:
+      - "ticket/**"
+      - "integration/**"
+    paths:
+      - "src-tauri/**"
+      - ".github/workflows/rust-test.yml"
+  pull_request:
+    paths:
+      - "src-tauri/**"
+
+jobs:
+  cargo-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Tauri's Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libssl-dev pkg-config
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      # tauri::generate_context! needs the frontend dist folder to exist.
+      - name: Stub the frontend build
+        run: mkdir -p dist && echo '<!doctype html>' > dist/index.html
+
+      - name: cargo test
+        working-directory: src-tauri
+        run: cargo test --locked

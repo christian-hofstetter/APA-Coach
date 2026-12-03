@@ -2,7 +2,7 @@ import React, { useId, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import apaCoachLogoUrl from "../../apa-coach-logo.svg";
 import packageInfo from "../../package.json";
-import { analyzePastedText, hasReferenceListHeading } from "./apaBrowser.js";
+import { analyzePastedText, hasReferenceListHeading, verifyLinks } from "./apaBrowser.js";
 import { ui, categories, categoryOrder, ruleText } from "../strings/de.js";
 import { AboutBox } from "./AboutBox.jsx";
 import "./styles.css";
@@ -408,11 +408,22 @@ function AnnotatedView({ text, findings }) {
   );
 }
 
-function ResultsToolbar({ isAnalyzing, onEdit, onRecheck }) {
+function ResultsToolbar({ isAnalyzing, isCheckingLinks, onEdit, onRecheck, onCheckLinks }) {
   return (
     <div className="results-toolbar">
       <button className="check-button" type="button" onClick={onEdit}>{ui.editText}</button>
       <button className="check-button" type="button" onClick={onRecheck} disabled={isAnalyzing}>{ui.recheck}</button>
+      {onCheckLinks ? (
+        <button
+          className="check-button"
+          type="button"
+          onClick={onCheckLinks}
+          disabled={isAnalyzing || isCheckingLinks}
+          title={ui.checkLinksHint}
+        >
+          {isCheckingLinks ? ui.verifyingLinks : ui.checkLinks}
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -589,26 +600,34 @@ function App() {
   const [report, setReport] = useState(null);
   const [error, setError] = useState("");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [analyzePhase, setAnalyzePhase] = useState(ui.checking);
+  const [isCheckingLinks, setIsCheckingLinks] = useState(false);
   const analysisToken = useRef(0);
 
   // Runs the Check on the current text and shows the results screen. Used by
   // „Prüfen“ on the paste screen and by „Erneut prüfen“ on the results screen.
-  async function checkPastedText() {
-    const token = ++analysisToken.current;
+  // Offline: no DOI or URL is looked up here (see checkLinks).
+  function checkPastedText() {
+    ++analysisToken.current;
     setScreen("results");
     setError("");
+    setIsCheckingLinks(false);
     try {
-      setIsAnalyzing(true);
-      setAnalyzePhase(ui.checking);
-      const result = await analyzePastedText(text, listMode, (phase) => setAnalyzePhase(phase));
-      if (token !== analysisToken.current) return;
-      setReport(result);
+      setReport(analyzePastedText(text, listMode));
     } catch (analysisError) {
-      if (token !== analysisToken.current) return;
       setError(analysisError.message || ui.checkFailed);
+    }
+  }
+
+  // „Links prüfen“: the only thing that touches the network, and only on click.
+  async function checkLinks() {
+    if (!report) return;
+    const token = analysisToken.current;
+    setIsCheckingLinks(true);
+    try {
+      const withLinks = await verifyLinks(report);
+      if (token === analysisToken.current) setReport(withLinks);
     } finally {
-      if (token === analysisToken.current) setIsAnalyzing(false);
+      if (token === analysisToken.current) setIsCheckingLinks(false);
     }
   }
 
@@ -616,6 +635,7 @@ function App() {
   function editText() {
     analysisToken.current += 1;
     setIsAnalyzing(false);
+    setIsCheckingLinks(false);
     setScreen("paste");
     setReport(null);
     setError("");
@@ -646,7 +666,7 @@ function App() {
       </header>
 
       {!report ? <AppInfoCard /> : null}
-      {isAnalyzing ? <p className="notice" role="status" aria-live="polite">{analyzePhase}</p> : null}
+      {isCheckingLinks ? <p className="notice" role="status" aria-live="polite">{ui.verifyingLinks}</p> : null}
       {error ? (
         <p className="error" role="alert">
           {error}
@@ -659,7 +679,15 @@ function App() {
         <Report
           key={report.generatedAt}
           report={report}
-          toolbar={<ResultsToolbar isAnalyzing={isAnalyzing} onEdit={editText} onRecheck={checkPastedText} />}
+          toolbar={
+            <ResultsToolbar
+              isAnalyzing={isAnalyzing}
+              isCheckingLinks={isCheckingLinks}
+              onEdit={editText}
+              onRecheck={checkPastedText}
+              onCheckLinks={checkLinks}
+            />
+          }
         />
       ) : null}
       {report ? <AppInfoCard /> : null}
