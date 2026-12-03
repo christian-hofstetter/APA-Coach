@@ -43,22 +43,9 @@ function findingInParagraph(ruleId, kind, paragraph, index, length, data) {
   };
 }
 
-// A Finding in a Reference entry that may span several lines of the Pasted text.
-// entry: a merged Reference entry (its `segments` say which part of entry.text
-// came from which original paragraph). index/length locate the span inside
-// entry.text; a span running past the end of a line is cut at that line's end,
-// so the Finding still maps exactly onto the Pasted text.
-function findingInEntry(ruleId, kind, entry, index, length, data) {
-  const segments = entry.segments ?? [{ mergedStart: 0, paragraph: entry, paraStart: 0, length: entry.text.length }];
-  const segment = segments.find((s) => index >= s.mergedStart && index < s.mergedStart + s.length) ?? segments[0];
-  const offset = index - segment.mergedStart;
-  const clamped = Math.max(0, Math.min(length, segment.length - offset));
-  return findingInParagraph(ruleId, kind, segment.paragraph, segment.paraStart + offset, clamped, data);
-}
-
 // All Findings of a CheckResult's Rules in text order, for the Annotated view.
 function sortFindings(findings) {
   return [...findings].sort((a, b) => a.start - b.start || a.end - b.end || a.ruleId.localeCompare(b.ruleId));
 }
 
-module.exports = { findingInParagraph, findingInEntry, sortFindings };
+module.exports = { findingInParagraph, sortFindings };

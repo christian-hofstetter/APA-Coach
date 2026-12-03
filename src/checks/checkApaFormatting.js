@@ -1,5 +1,5 @@
 const { ruleText } = require("../strings/de");
-const { findingInParagraph, findingInEntry } = require("./findings");
+const { findingInParagraph } = require("./findings");
 const {
   PARTICLE,
   WORD_START,
@@ -573,32 +573,22 @@ function groupReferenceEntries(referenceParagraphs) {
   return groups;
 }
 
-// Joins a Reference entry spread over several lines into one text. `segments`
-// records which part of the joined text came from which line, so Findings can
-// be positioned in the Pasted text (findingInEntry in ./findings).
 function mergeReferenceGroup(group) {
   if (group.length === 1) return group[0];
   let text = group[0].text;
   const runs = [...(group[0].runs || [])];
-  const segments = [{ mergedStart: 0, paragraph: group[0], paraStart: 0, length: text.length }];
-  const trimJoinedEnd = () => {
-    text = text.trimEnd();
-    const last = segments[segments.length - 1];
-    last.length = Math.min(last.length, text.length - last.mergedStart);
-  };
   for (let i = 1; i < group.length; i++) {
     const cont = group[i].text;
-    const contTrimmed = cont.trimStart();
     // Preserve hyphenated word breaks (e.g. "E-" + "Commerce" → "E-Commerce")
     // otherwise join with a space
-    const keepHyphenBreak = /\-$/.test(text.trimEnd()) && /^\p{L}/u.test(contTrimmed);
-    trimJoinedEnd();
-    if (!keepHyphenBreak) text += " ";
-    segments.push({ mergedStart: text.length, paragraph: group[i], paraStart: cont.length - contTrimmed.length, length: contTrimmed.length });
-    text += contTrimmed;
+    if (/\-$/.test(text.trimEnd()) && /^\p{L}/u.test(cont.trimStart())) {
+      text = text.trimEnd() + cont.trimStart();
+    } else {
+      text = text.trimEnd() + " " + cont.trimStart();
+    }
     for (const run of (group[i].runs || [])) runs.push(run);
   }
-  return { ...group[0], text, runs, isMerged: true, mergedFrom: group, segments };
+  return { ...group[0], text, runs, isMerged: true, mergedFrom: group };
 }
 
 function getMergedReferenceEntries(referenceParagraphs) {
@@ -1263,24 +1253,6 @@ function noReferenceEntriesResult(id, foundText) {
   };
 }
 
-// Builds a Reference entry Rule's result from its Findings: an entry with at
-// least one Finding fails the Rule.
-function finishEntryCheck(id, entries, findingsByEntry, unknowns = []) {
-  const card = ruleText(id).card;
-  const failures = entries.filter((entry) => findingsByEntry.get(entry)?.length > 0);
-  const findings = failures.flatMap((entry) => findingsByEntry.get(entry));
-  const details = findings.map((finding) => `„${finding.text}“: ${finding.message}`);
-  const foundText = failures.length > 0
-    ? card.foundFail(failures.length)
-    : unknowns.length > 0 ? card.foundUnknown : card.foundPass;
-  return {
-    ...finishCheck(id, card.expected, foundText, entries, failures, unknowns, details, getHowToFix(id), []),
-    findings,
-    missingItems: details,
-    missingItemsLabel: details.length > 0 ? card.itemsLabel : "",
-  };
-}
-
 // Splits `text` at every match of the global regex `boundaryRe`, keeping each
 // piece's offset in `text`.
 function splitWithOffsets(text, boundaryRe) {
@@ -1345,12 +1317,12 @@ function findAuthorTokenProblem(token) {
 
 function checkReferenceAuthors(extracted, referencesHeading) {
   const id = "reference-authors";
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const entries = getMergedReferenceEntries(referenceParagraphs);
+  const entries = getReferenceEntryLines(extracted, referencesHeading);
   if (entries.length === 0) return noReferenceEntriesResult(id);
 
   const unknowns = [];
-  const findingsByEntry = new Map();
+  const findings = [];
+  const flaggedEntries = [];
 
   for (const entry of entries) {
     const parsed = parseReferenceEntry(entry);
@@ -1374,10 +1346,11 @@ function checkReferenceAuthors(extracted, referencesHeading) {
       }
     }
     entryFindings.sort((a, b) => a.start - b.start);
-    findingsByEntry.set(entry, entryFindings);
+    findings.push(...entryFindings);
+    if (entryFindings.length > 0) flaggedEntries.push(entry);
   }
 
-  return finishEntryCheck(id, entries, findingsByEntry, unknowns);
+  return finishEntryRule(id, entries, flaggedEntries, findings, unknowns);
 }
 
 
@@ -1699,8 +1672,7 @@ function firstAuthorSpan(entry, authorsRaw) {
 function checkReferencesAlphabeticalOrder(extracted, referencesHeading) {
   const id = "reference-list-alphabetical-order";
   const card = ruleText(id).card;
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const entries = getMergedReferenceEntries(referenceParagraphs);
+  const entries = getReferenceEntryLines(extracted, referencesHeading);
   if (entries.length < 2) return noReferenceEntriesResult(id, entries.length === 0 ? card.foundNone : card.foundOne);
 
   const keyed = entries.map((entry) => {
@@ -1718,18 +1690,18 @@ function checkReferencesAlphabeticalOrder(extracted, referencesHeading) {
   const compare = (a, b) =>
     a.authorsKey < b.authorsKey ? -1 : a.authorsKey > b.authorsKey ? 1 : a.yearKey < b.yearKey ? -1 : a.yearKey > b.yearKey ? 1 : 0;
 
-  const findingsByEntry = new Map();
+  const findings = [];
+  const flaggedEntries = [];
   for (let i = 1; i < checkable.length; i++) {
     const prev = checkable[i - 1];
     const curr = checkable[i];
     if (compare(curr, prev) < 0) {
-      findingsByEntry.set(curr.entry, [
-        findingInEntry(id, "out-of-order", curr.entry, curr.span.index, curr.span.length, { before: prev.span.surname }),
-      ]);
+      findings.push(findingInEntry(id, "out-of-order", curr.entry, curr.span.index, curr.span.length, { before: prev.span.surname }));
+      flaggedEntries.push(curr.entry);
     }
   }
 
-  return finishEntryCheck(id, entries, findingsByEntry, unknowns);
+  return finishEntryRule(id, entries, flaggedEntries, findings, unknowns);
 }
 
 
@@ -2412,13 +2384,14 @@ function getReferenceEntryLines(extracted, referencesHeading) {
 }
 
 // A Finding at `index`/`length` in an entry's joined text. A span that runs
-// over a line break is cut at the end of its first line.
-function findingInEntry(id, kind, entry, index, length) {
+// over a line break is cut at the end of its first line. `data` is passed on to
+// the string table functions (see findingInParagraph).
+function findingInEntry(id, kind, entry, index, length, data) {
   let offset = 0;
   for (const line of entry.lines) {
     if (index <= offset + line.text.length) {
       const inLine = index - offset;
-      return findingInParagraph(id, kind, line, inLine, Math.min(length, line.text.length - inLine));
+      return findingInParagraph(id, kind, line, inLine, Math.min(length, line.text.length - inLine), data);
     }
     offset += line.text.length + 1;
   }
@@ -2426,14 +2399,19 @@ function findingInEntry(id, kind, entry, index, length) {
 }
 
 // Result of a Reference entry Rule that reads its card text from de.js.
-function finishEntryRule(id, entries, flaggedEntries, findings) {
+// uncheckedEntries: entries the Rule could not read (status "review" unless
+// another entry fails; card.foundUnknown says so).
+function finishEntryRule(id, entries, flaggedEntries, findings, uncheckedEntries = []) {
   const card = ruleText(id).card;
   const firstLines = entries.map((entry) => entry.lines[0]);
   const failures = flaggedEntries.map((entry) => entry.lines[0]);
+  const unknowns = uncheckedEntries.map((entry) => entry.lines[0]);
   const details = flaggedEntries.map((entry) => `„${entry.text.length > 80 ? entry.text.slice(0, 80) + "…" : entry.text}“`);
-  const foundText = failures.length > 0 ? card.foundFail(failures.length) : card.foundPass;
+  const foundText = failures.length > 0
+    ? card.foundFail(failures.length)
+    : unknowns.length > 0 ? card.foundUnknown : card.foundPass;
   return {
-    ...finishCheck(id, card.expected, foundText, firstLines, failures, [], details, getHowToFix(id), []),
+    ...finishCheck(id, card.expected, foundText, firstLines, failures, unknowns, details, getHowToFix(id), []),
     findings,
   };
 }
