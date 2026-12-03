@@ -14,15 +14,7 @@ function commonJsSourceBridge() {
             `
 export {
   checkApaFormatting,
-  checkPageNumbering,
-  checkTitlePage,
   checkReferencesPage,
-  checkReferencesFormatting,
-  checkMargins,
-  checkLineSpacingForRole,
-  checkParagraphSpacingForRole,
-  checkFirstLineIndents,
-  checkAlignment,
 };
 `,
           ),

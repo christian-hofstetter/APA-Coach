@@ -1,35 +1,4 @@
-const EXPECTED_MARGIN_INCHES = 1;
-const EXPECTED_LINE_SPACING = 2;
-const EXPECTED_PARAGRAPH_SPACING_POINTS = 0;
-const EXPECTED_FIRST_LINE_INDENT_INCHES = 0.5;
-const EXPECTED_ALIGNMENT = "left";
-const TOLERANCE = 0.01;
-const MISSING_HANGING_INDENT_ISSUE = "One or more references are missing a 0.5-inch hanging indent.";
 const BARE_URL_ISSUE = "One or more entries appear to be bare URLs with no author, title, or year. APA references must include the author, publication year, title, and source — a URL alone is not a complete reference.";
-const HANGING_INDENT_RESOURCE = {
-  label: "Microsoft Support: Create a hanging indent in Word",
-  url: "https://support.microsoft.com/en-us/office/create-a-hanging-indent-in-word-7bdfb86a-c714-41a8-ac7a-3782a91ccad5",
-};
-const HANGING_INDENT_SCRIBBR_RESOURCE = {
-  label: "Hanging Indent Instructions (Scribbr)",
-  url: "https://www.scribbr.com/citing-sources/hanging-indent/",
-};
-const MARGINS_MSFT_RESOURCE = {
-  label: "Microsoft Support: Change margins",
-  url: "https://support.microsoft.com/en-us/office/change-margins-da21a474-99d8-4e54-b12d-a8a14ea7ce02",
-};
-const PARA_SPACING_MSFT_RESOURCE = {
-  label: "Microsoft Support: Change spacing between paragraphs",
-  url: "https://support.microsoft.com/en-us/office/change-spacing-between-paragraphs-ee4c7016-7cb8-405e-90a1-6601e657f3ce",
-};
-const LINE_SPACING_MSFT_RESOURCE = {
-  label: "Microsoft Support: Change the line spacing in Word",
-  url: "https://support.microsoft.com/en-us/office/change-the-line-spacing-in-word-04ada056-b8ef-4b84-87dd-5d7c28a85712",
-};
-const FIRST_LINE_INDENT_MSFT_RESOURCE = {
-  label: "Microsoft Support: Indent the first line of a paragraph",
-  url: "https://support.microsoft.com/en-us/office/indent-the-first-line-of-a-paragraph-b3721167-e1c8-40c3-8a97-3f046fc72d6d",
-};
 const APA_DOIS_URLS_RESOURCE = {
   label: "APA Style DOIs and URLs",
   url: "https://apastyle.apa.org/style-grammar-guidelines/references/dois-urls",
@@ -37,22 +6,6 @@ const APA_DOIS_URLS_RESOURCE = {
 const APA_REFERENCES_PAGE_SCRIBBR_RESOURCE = {
   label: "Scribbr Guide to APA Reference Pages",
   url: "https://www.scribbr.com/apa-style/apa-reference-page/",
-};
-const APA_TITLE_PAGE_RESOURCE = {
-  label: "APA Title Page Setup",
-  url: "https://apastyle.apa.org/style-grammar-guidelines/paper-format/title-page",
-};
-const PAGE_NUMBER_MSFT_RESOURCE = {
-  label: "Microsoft Support: Insert page numbers",
-  url: "https://support.microsoft.com/en-us/office/insert-page-numbers-9f366518-0500-4b45-903d-987d3827c007",
-};
-const ALIGN_TEXT_MSFT_RESOURCE = {
-  label: "Microsoft Support: Align text",
-  url: "https://support.microsoft.com/en-us/office/align-text-left-or-right-center-text-or-justify-text-on-a-page-70da744d-0f4d-472e-916d-1c42d94dc33f",
-};
-const ALIGN_TEXT_GFG_RESOURCE = {
-  label: "GeeksforGeeks: Text Alignment in MS Word",
-  url: "https://www.geeksforgeeks.org/ms-word/text-alignment-in-ms-word/",
 };
 const INLINE_CITATIONS_APA_RESOURCE = {
   label: "APA Style: In-text citations",
@@ -79,11 +32,6 @@ const APA_IN_TEXT_FORMAT_RESOURCE = {
   label: "APA Style: In-Text Citation Format",
   url: "https://apastyle.apa.org/style-grammar-guidelines/citations/basic-principles",
 };
-const APA_HEADINGS_RESOURCE = {
-  label: "APA Style: Headings",
-  url: "https://apastyle.apa.org/style-grammar-guidelines/paper-format/headings",
-};
-
 const UNAPPROVED_DOMAINS = [
   "123helpme.com","a1-termpaper.com","academic-papers.blogspot.com","academized.com",
   "activant.in","advancedwriters.com","affordablepapers.com","algebra.com",
@@ -124,83 +72,6 @@ const UNAPPROVED_DOMAINS = [
   "zeepedia.com",
 ];
 
-function isClose(actual, expected) {
-  return typeof actual === "number" && Math.abs(actual - expected) <= TOLERANCE;
-}
-
-function formatNumber(value, suffix) {
-  return typeof value === "number" ? `${value.toFixed(2).replace(/0$/, "")}${suffix}` : "not found";
-}
-
-function formatSource(source) {
-  if (source === "inferredDefault") {
-    return "inferred default";
-  }
-
-  return source;
-}
-
-function formatStudentSource(source) {
-  if (source === "direct") {
-    return "set directly in the document";
-  }
-
-  if (source === "style") {
-    return "from a Word style";
-  }
-
-  if (source === "inherited") {
-    return "inherited from a Word style";
-  }
-
-  if (source === "default") {
-    return "from Word's default formatting";
-  }
-
-  if (source === "inferredDefault") {
-    return "from Word's built-in default formatting";
-  }
-
-  return "from an unknown source";
-}
-
-function formatResolved(resolved, suffix) {
-  return `${formatNumber(resolved.value, suffix)} (${formatSource(resolved.source)})`;
-}
-
-function formatStudentResolved(resolved, suffix, label) {
-  if (!resolved.known) {
-    return `unknown ${label}`;
-  }
-
-  const value = typeof resolved.value === "number" ? formatNumber(resolved.value, suffix) : resolved.value;
-  return `${value} ${label} ${formatStudentSource(resolved.source)}`;
-}
-
-function formatPlainValue(resolved, suffix) {
-  if (!resolved.known) {
-    return "unknown";
-  }
-
-  const source = formatStudentSource(resolved.source);
-  return `${formatNumber(resolved.value, suffix)} ${source}`;
-}
-
-function formatSpacingValueWithSource(resolved) {
-  if (!resolved.known) {
-    return "unknown";
-  }
-
-  return `${formatNumber(resolved.value, " pt")} ${formatStudentSource(resolved.source)}`;
-}
-
-function summarizeParagraphs(paragraphs) {
-  const shown = paragraphs.slice(0, 5).map((paragraph) => paragraph.index).join(", ");
-  const extra = paragraphs.length > 5 ? `, and ${paragraphs.length - 5} more` : "";
-
-  return `paragraphs ${shown}${extra}`;
-}
-
 function finishCheck(rule, expectedText, foundText, applicableParagraphs, failures, unknowns, details, howToFix = [], resources = []) {
   const checked = applicableParagraphs.length - unknowns.length;
   const matched = checked - failures.length;
@@ -234,25 +105,6 @@ function finishCheck(rule, expectedText, foundText, applicableParagraphs, failur
     howToFix: status === "fail" ? howToFix : [],
     resources: status === "fail" ? resources : [],
   };
-}
-
-function groupByDescription(items, describe) {
-  const groups = new Map();
-
-  for (const item of items) {
-    const description = describe(item);
-    if (!groups.has(description)) {
-      groups.set(description, []);
-    }
-
-    groups.get(description).push(item);
-  }
-
-  return Array.from(groups.entries()).map(([description, paragraphs]) => {
-    return `${description} for ${paragraphs.length} ${paragraphs.length === 1 ? "paragraph" : "paragraphs"} (${summarizeParagraphs(
-      paragraphs,
-    )}).`;
-  });
 }
 
 function getParagraphsByRole(extracted, role) {
@@ -303,101 +155,6 @@ function getBodyText(extracted, referencesHeading) {
     .join("\n");
 }
 
-function splitUnknowns(paragraphs, fieldName) {
-  return paragraphs.filter((paragraph) => !paragraph.formatting[fieldName].known);
-}
-
-function summarizeValueGroups(paragraphs, fieldName, suffix, valueLabel) {
-  const groups = new Map();
-
-  for (const paragraph of paragraphs) {
-    const resolved = paragraph.formatting[fieldName];
-    const key = `${resolved.value}|${resolved.source}`;
-    if (!groups.has(key)) {
-      groups.set(key, {
-        count: 0,
-        text: formatStudentResolved(resolved, suffix, valueLabel),
-      });
-    }
-
-    groups.get(key).count += 1;
-  }
-
-  return Array.from(groups.values())
-    .map((group) => `${group.count} ${group.count === 1 ? "paragraph uses" : "paragraphs use"} ${group.text}`)
-    .join("; ");
-}
-
-function summarizeAllValueGroups(paragraphs, fieldName, suffix, valueLabel) {
-  const grouped = summarizeValueGroups(paragraphs, fieldName, suffix, valueLabel);
-  return grouped.replace(/\b\d+ paragraph uses /g, "").replace(/\b\d+ paragraphs use /g, "");
-}
-
-function summarizeKnownCheck(label, expected, applicableParagraphs, failures, unknowns, fieldName, suffix, valueLabel) {
-  if (applicableParagraphs.length === 0) {
-    return `APA Coach did not find any ${label.toLowerCase()} to check.`;
-  }
-
-  const matched = applicableParagraphs.length - failures.length - unknowns.length;
-  const lowerLabel = label.toLowerCase();
-
-  if (failures.length > 0 && unknowns.length > 0) {
-    if (matched === 0) {
-      return `No readable ${lowerLabel} match APA style. ${summarizeValueGroups(
-        failures,
-        fieldName,
-        suffix,
-        valueLabel,
-      )}. APA Coach could not determine the value for ${unknowns.length} ${
-        unknowns.length === 1 ? "paragraph" : "paragraphs"
-      }.`;
-    }
-
-    return `${matched} of ${applicableParagraphs.length} ${lowerLabel} match APA style. ${summarizeValueGroups(
-      failures,
-      fieldName,
-      suffix,
-      valueLabel,
-    )}. APA Coach could not determine the value for ${unknowns.length} ${
-      unknowns.length === 1 ? "paragraph" : "paragraphs"
-    }.`;
-  }
-
-  if (failures.length > 0) {
-    if (matched === 0) {
-      if (failures.length === applicableParagraphs.length) {
-        return `All ${lowerLabel} use ${summarizeAllValueGroups(failures, fieldName, suffix, valueLabel)}.`;
-      }
-
-      return `All readable ${lowerLabel} use non-APA values: ${summarizeValueGroups(
-        failures,
-        fieldName,
-        suffix,
-        valueLabel,
-      )}.`;
-    }
-
-    return `${matched} of ${applicableParagraphs.length} ${lowerLabel} match APA style. ${summarizeValueGroups(
-      failures,
-      fieldName,
-      suffix,
-      valueLabel,
-    )}.`;
-  }
-
-  if (unknowns.length > 0) {
-    if (matched === 0) {
-      return `APA Coach could not determine this formatting for all ${lowerLabel}.`;
-    }
-
-    return `${matched} of ${applicableParagraphs.length} ${lowerLabel} match APA style. APA Coach could not determine the value for ${unknowns.length} ${
-      unknowns.length === 1 ? "paragraph" : "paragraphs"
-    }.`;
-  }
-
-  return `All ${lowerLabel} use ${expected}.`;
-}
-
 function getHowToFix(rule) {
   if (rule === "Unconverted markup symbols") {
     return [
@@ -413,65 +170,6 @@ function getHowToFix(rule) {
       "This source is on AIU's list of websites not approved for academic use.",
       "Replace it with a peer-reviewed article, textbook, or credible institutional source.",
       "Search your library database (ProQuest, EBSCOhost) for a credible alternative on the same topic.",
-    ];
-  }
-
-  if (rule === "Font") {
-    return [
-      "Select all text in the document (Ctrl+A / Cmd+A).",
-      "In the Home toolbar, set the font to Times New Roman and size to 12.",
-      "Check headings: APA headings should also be 12pt (bold or bold-italic, not larger).",
-      "Avoid mixing fonts — use one font family throughout the entire document.",
-    ];
-  }
-
-  if (rule === "Title page") {
-    return [
-      "Remove the existing cover page or title-page template.",
-      "Create a simple APA title page at the beginning of the document.",
-      "Center the title page text.",
-      "Include the title, author, course, instructor, and date.",
-    ];
-  }
-
-  if (rule === "Margins") {
-    return [
-      "In Microsoft Word, open Layout > Margins.",
-      "Choose Normal, or set Top, Bottom, Left, and Right to 1 inch.",
-    ];
-  }
-
-  if (rule.includes("line spacing")) {
-    return [
-      "Select the affected text in Microsoft Word.",
-      "Click the Line Spacing button (⇵☰) in the Home toolbar.",
-      "Choose 2.0 for double spacing.",
-    ];
-  }
-
-  if (rule.includes("paragraph spacing")) {
-    return [
-      "Select the affected text in Microsoft Word.",
-      "Click the Line Spacing button (⇵☰) in the Home toolbar to open its menu.",
-      "Click 'Line Spacing Options...'",
-      "In the Paragraph window, find the Spacing section: set Before to 0 pt and After to 0 pt.",
-      "Click OK.",
-    ];
-  }
-
-  if (rule.includes("first-line indents")) {
-    return [
-      "Select the affected body paragraphs in Microsoft Word.",
-      "Open Home > Paragraph settings.",
-      "Under Indentation, set Special to First line and By to 0.5 inch.",
-    ];
-  }
-
-  if (rule.includes("alignment") && rule !== "References heading alignment") {
-    return [
-      "Select the affected body text in Microsoft Word.",
-      "Open Home > Paragraph.",
-      "Choose Align Left.",
     ];
   }
 
@@ -543,16 +241,6 @@ function getHowToFix(rule) {
     ];
   }
 
-  if (rule === "Page numbering") {
-    return [
-      "In Microsoft Word, double-click near the top of the page to open the Header.",
-      "Press Tab twice to move the cursor to the right margin (the Header has built-in center and right-flush tab stops).",
-      "Go to Insert > Page Number > Current Position > Plain Number.",
-      "Make sure page numbering starts at 1 on the title page.",
-      "Do not type 'Page' or 'Pg' before the number — use a plain number only.",
-    ];
-  }
-
   if (rule === "References alphabetical order") {
     return [
       "Sort all references A–Z by the first author's last name.",
@@ -566,13 +254,6 @@ function getHowToFix(rule) {
       "Add a new page at the end of the document titled 'References'.",
       "Center the word 'References' at the top of the page.",
       "Use a hanging indent for each reference entry.",
-    ];
-  }
-
-  if (rule === "References heading alignment") {
-    return [
-      "Select the \"References\" heading in Microsoft Word.",
-      "In the Home toolbar, click the Center Align button.",
     ];
   }
 
@@ -639,60 +320,11 @@ function getHowToFix(rule) {
     ];
   }
 
-  if (rule === "Heading numbering") {
-    return [
-      "Remove the section numbers (1, 2, 3.1, 3.1.1, …) from the start of each heading.",
-      "APA uses formatting — not numbers — to show heading levels: bold, capitalization, and placement.",
-      "Select each number at the start of a heading and delete it, leaving just the heading text.",
-    ];
-  }
-
-  if (rule === "Heading capitalization") {
-    return [
-      "APA headings use Title Case: capitalize the first word and all major words (nouns, verbs, adjectives, adverbs, pronouns).",
-      "Lowercase only minor words of three letters or fewer (a, an, the, and, of, in, to, …) unless they are the first word.",
-      'Example: "Current Educational Strategies to Counter Unethical Use of LLMs" — not "Current educational strategies to counter unethical use of LLMs".',
-    ];
-  }
-
-  if (rule === "Heading bold") {
-    return [
-      "Select the heading text and press Ctrl+B (Cmd+B on Mac) to make it bold.",
-      "Level 1, 2, and 3 headings are all bold in APA.",
-    ];
-  }
-
-  if (rule === "Heading level alignment") {
-    return [
-      "Level 1 headings: bold, Title Case, and centered.",
-      "Level 2 and Level 3 headings: bold, Title Case, and flush with the left margin.",
-      "Select each heading and set its alignment in the Home toolbar (Center for Level 1, Align Left for lower levels).",
-    ];
-  }
-
   if (rule === "Reference forbidden phrases") {
     return [
       "APA does not use \"Available at\" before a URL — write the URL directly without that phrase.",
       "APA does not require an access date for most sources — remove \"accessed\" and the date that follows.",
       "Example: instead of \"Available at: https://example.com (accessed July 10, 2024)\" write just \"https://example.com\"",
-    ];
-  }
-
-  if (rule === "References start on new page") {
-    return [
-      "Place your cursor at the very end of the last paragraph before the References section.",
-      "Press Ctrl+Enter (Cmd+Enter on Mac) to insert a page break.",
-      "The References heading should now appear at the top of the next page.",
-      "Do not press Enter repeatedly to push References to a new page — use a hard page break instead.",
-    ];
-  }
-
-  if (rule === "References numbered") {
-    return [
-      "Select all reference entries in your References section.",
-      "In the Home toolbar, click the Numbered List button (or Bulleted List button) to turn off list formatting.",
-      "APA references use a plain hanging indent, not list numbers or bullets.",
-      "If the hanging indent is lost after removing the list, select all references, open Home > Paragraph settings, and under Indentation set Special to Hanging, By to 0.5\".",
     ];
   }
 
@@ -757,555 +389,7 @@ function getHowToFix(rule) {
     ];
   }
 
-  if (rule === "Reference hanging indent") {
-    return [
-      "A hanging indent means the first line is flush left and all following lines are indented 0.5\". References must also be double-spaced.",
-      "Select all reference entries in Microsoft Word.",
-      "Click the Line Spacing button (⇵☰) in the Home toolbar to open its menu.",
-      "Click 'Line Spacing Options...'",
-      "In the Paragraph window: under Indentation, set Special to Hanging and By to 0.5\". Under Spacing, set Line spacing to Double.",
-      "Click OK.",
-    ];
-  }
-
   return [];
-}
-
-function checkPageNumbering(extracted) {
-  const rule = "Page numbering";
-  const expected = "APA requires a plain page number in the upper right corner of every page, starting with 1 on the title page.";
-  const expectedText = expected;
-
-  const pn = extracted.pageNumbering;
-  if (!pn) {
-    return {
-      rule, status: "review", passed: false,
-      expected, expectedText,
-      foundText: "APA Coach could not check page numbering in this document.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "Page numbering unknown",
-      applicableParagraphs: 0,
-      details: ["Page numbering information could not be extracted from this document."],
-      howToFix: [], resources: [],
-    };
-  }
-
-  const issues = [];
-  const details = [];
-
-  if (!pn.defaultHeader || !pn.defaultHeader.hasNumber) {
-    issues.push("No page number was found in the document header. APA requires a page number in the upper right corner of every page.");
-  }
-
-  if (pn.titlePgEnabled && (!pn.firstPageHeader || !pn.firstPageHeader.hasNumber)) {
-    issues.push("The title page header is missing a page number. Page numbering must start at 1 on the title page.");
-  }
-
-  const headersToCheck = [pn.defaultHeader, pn.titlePgEnabled ? pn.firstPageHeader : null].filter(Boolean);
-  if (headersToCheck.some((h) => h.hasPageLabel)) {
-    issues.push('The page number should be a plain number only — do not include "Page" or "Pg" before the number.');
-  }
-
-  if (pn.defaultHeader && pn.defaultHeader.hasNumber && !pn.defaultHeader.tabBeforeNumber) {
-    details.push(
-      "The page number may not be positioned in the upper right corner. In Word, press Tab twice in the Header to reach the right-flush position before inserting the page number.",
-    );
-  }
-
-  const status = issues.length > 0 ? "fail" : "pass";
-
-  return {
-    rule, status, passed: status === "pass",
-    expected, expectedText,
-    foundText: status === "pass"
-      ? "Page numbers appear in the header on all pages, starting at 1 on the title page."
-      : issues.join(" "),
-    applicable: 1, checked: 1,
-    matched: status === "pass" ? 1 : 0,
-    failed: status === "fail" ? 1 : 0,
-    unknown: 0,
-    found: status === "pass" ? "Page numbering detected" : "Page numbering issue detected",
-    applicableParagraphs: 0,
-    details: issues.concat(details),
-    howToFix: status === "fail" ? getHowToFix(rule) : [],
-    resources: status === "fail" ? [PAGE_NUMBER_MSFT_RESOURCE] : [],
-  };
-}
-
-function checkTitlePage(extracted) {
-  const titlePageParagraphs = getParagraphsByRole(extracted, "titlePage");
-  const firstTextParagraph = extracted.paragraphs.find((paragraph) => paragraph.role !== "blank");
-  // A document that opens directly with body text or a heading (rather than centered
-  // title-page text) has no title page.
-  const beginsWithContent = firstTextParagraph
-    ? firstTextParagraph.role === "body" || firstTextParagraph.role === "heading"
-    : false;
-  const status = titlePageParagraphs.length === 0 && beginsWithContent ? "fail" : "pass";
-
-  return {
-    rule: "Title page",
-    status,
-    passed: status === "pass",
-    expected: "APA expects a title page with centered text including title, author, course, instructor, and date.",
-    expectedText: "APA expects a title page with centered text including title, author, course, instructor, and date.",
-    foundText:
-      status === "fail"
-        ? "APA Coach did not detect a standard APA title page at the beginning of the document."
-        : "APA Coach detected possible title page text at the beginning of the document.",
-    applicable: 1,
-    checked: 1,
-    matched: status === "pass" ? 1 : 0,
-    failed: status === "fail" ? 1 : 0,
-    unknown: 0,
-    found: status === "pass" ? "Title page detected" : "Title page not detected",
-    applicableParagraphs: titlePageParagraphs.length,
-    details:
-      status === "fail"
-        ? ["No titlePage paragraphs were detected before the first body paragraph."]
-        : [`Detected ${titlePageParagraphs.length} possible title page paragraph(s).`],
-    howToFix: status === "fail" ? getHowToFix("Title page") : [],
-    resources: status === "fail" ? [APA_TITLE_PAGE_RESOURCE] : [],
-  };
-}
-
-function summarizeParagraphSpacingFoundText(label, applicableParagraphs, failures) {
-  const lowerLabel = label.toLowerCase();
-  const isHeading = label === "Heading";
-
-  if (applicableParagraphs.length === 0) {
-    return `APA Coach did not find any ${lowerLabel} paragraphs to check.`;
-  }
-
-  if (failures.length === 0) {
-    return `All ${lowerLabel} paragraphs have 0 pt before and 0 pt after.`;
-  }
-
-  return isHeading
-    ? "Extra spacing around headings was detected. Some headings use 'Spacing Before' or 'Spacing After,' which is not allowed in APA."
-    : "Extra spacing between paragraphs was detected. Some paragraphs use 'Spacing Before' or 'Spacing After,' which is not allowed in APA.";
-}
-
-function summarizeParagraphSpacingWithUnknowns(label, applicableParagraphs, failures, partialUnknowns) {
-  const isHeading = label === "Heading";
-
-  if (failures.length > 0) {
-    return isHeading
-      ? "Extra spacing around headings was detected. Some headings use 'Spacing Before' or 'Spacing After,' which is not allowed in APA."
-      : "Extra spacing between paragraphs was detected. Some paragraphs use 'Spacing Before' or 'Spacing After,' which is not allowed in APA.";
-  }
-
-  return isHeading
-    ? "Heading paragraph spacing could not be fully verified. This may need a quick check in Word."
-    : "Paragraph spacing could not be fully verified. This may need a quick check in Word.";
-}
-
-function summarizeMarginsForStudents(entries, failures, unknowns) {
-  if (failures.length === 0 && unknowns.length === 0) {
-    return "APA Coach found 1-inch margins on the top, right, bottom, and left sides.";
-  }
-
-  const incorrectText = failures.map(
-    ([side, margin]) => `${side} is ${formatNumber(margin.value, " in")} ${formatStudentSource(margin.source)}`,
-  );
-  const correctText = entries
-    .filter(([, margin]) => margin.known && isClose(margin.value, EXPECTED_MARGIN_INCHES))
-    .map(([side]) => side);
-  const unknownText = unknowns.map(([side]) => side);
-  const parts = [];
-
-  if (incorrectText.length > 0) {
-    parts.push(`Incorrect margins: ${incorrectText.join("; ")}.`);
-  }
-
-  if (correctText.length > 0) {
-    parts.push(`Correct margins: ${formatList(correctText)}.`);
-  }
-
-  if (unknownText.length > 0) {
-    parts.push(`Unknown margins: ${formatList(unknownText)}.`);
-  }
-
-  return parts.join(" ");
-}
-
-function formatList(items) {
-  if (items.length <= 1) {
-    return items.join("");
-  }
-
-  if (items.length === 2) {
-    return `${items[0]} and ${items[1]}`;
-  }
-
-  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
-}
-
-function checkMargins(extracted) {
-  const margins = extracted.margins;
-  const entries = [
-    ["top", margins.topInches],
-    ["right", margins.rightInches],
-    ["bottom", margins.bottomInches],
-    ["left", margins.leftInches],
-  ];
-  const unknowns = entries.filter(([, margin]) => !margin.known);
-  const failures = entries.filter(([, margin]) => margin.known && !isClose(margin.value, EXPECTED_MARGIN_INCHES));
-  const checked = entries.length - unknowns.length;
-  const matched = checked - failures.length;
-  const status = failures.length > 0 ? "fail" : unknowns.length > 0 ? "review" : "pass";
-
-  return {
-    rule: "Margins",
-    status,
-    passed: status === "pass",
-    expected: "1 inch on all sides",
-    expectedText: "APA expects 1-inch margins on all sides.",
-    foundText: summarizeMarginsForStudents(entries, failures, unknowns),
-    applicable: entries.length,
-    checked,
-    matched,
-    failed: failures.length,
-    unknown: unknowns.length,
-    found: `Applicable: ${entries.length}, checked: ${checked}, matched: ${matched}, unknown: ${unknowns.length}`,
-    details: failures
-      .map(([side, margin]) => `${side} margin is ${formatNumber(margin.value, " in")} (${formatSource(margin.source)}).`)
-      .concat(unknowns.map(([side]) => `${side} margin is unknown.`)),
-    howToFix: status === "fail" ? getHowToFix("Margins") : [],
-    resources: status === "fail" ? [MARGINS_MSFT_RESOURCE] : [],
-  };
-}
-
-function checkLineSpacingForParagraphs(paragraphs, rule, label) {
-  const unknowns = splitUnknowns(paragraphs, "lineSpacingMultiple");
-  const failures = paragraphs.filter(
-    (paragraph) =>
-      paragraph.formatting.lineSpacingMultiple.known &&
-      !isClose(paragraph.formatting.lineSpacingMultiple.value, EXPECTED_LINE_SPACING),
-  );
-  const details = [];
-
-  if (unknowns.length > 0) {
-    details.push(
-      `Line spacing: Unknown for ${unknowns.length} ${label.toLowerCase()} ${
-        unknowns.length === 1 ? "paragraph" : "paragraphs"
-      }. APA Coach could not determine whether spacing is inherited from a style.`,
-    );
-  }
-
-  details.push(
-    ...groupByDescription(failures, (paragraph) => {
-      return `Line spacing is ${formatResolved(paragraph.formatting.lineSpacingMultiple, "x")}`;
-    }),
-  );
-
-  return finishCheck(
-    rule,
-    "APA expects double spacing.",
-    summarizeKnownCheck(
-      label === "Heading" ? "Headings" : `${label} paragraphs`,
-      "double spacing",
-      paragraphs,
-      failures,
-      unknowns,
-      "lineSpacingMultiple",
-      "",
-      "spacing",
-    ),
-    paragraphs,
-    failures,
-    unknowns,
-    details,
-    getHowToFix(rule),
-    [LINE_SPACING_MSFT_RESOURCE],
-  );
-}
-
-function checkLineSpacingForRole(extracted, role, label) {
-  return checkLineSpacingForParagraphs(getParagraphsByRole(extracted, role), `${label} line spacing`, label);
-}
-
-function checkParagraphSpacingForRole(extracted, role, label) {
-  const applicableParagraphs = getParagraphsByRole(extracted, role);
-  // Fail if any *known* side is non-zero — don't require both sides to be known.
-  const failures = applicableParagraphs.filter((paragraph) => {
-    const before = paragraph.formatting.spacingBeforePoints;
-    const after = paragraph.formatting.spacingAfterPoints;
-    return (before.known && !isClose(before.value, EXPECTED_PARAGRAPH_SPACING_POINTS)) ||
-           (after.known && !isClose(after.value, EXPECTED_PARAGRAPH_SPACING_POINTS));
-  });
-  const failureSet = new Set(failures);
-  // Unknowns: not already a failure, but at least one side can't be determined.
-  // Exception: if one side is explicitly 0 (correct) and the other is simply unset
-  // (source "unknown" with no explicit value), treat as passing. This covers the common
-  // Word workflow of Ctrl+A → set "Space After" to 0, leaving "Space Before" blank.
-  const partialUnknowns = applicableParagraphs.filter((paragraph) => {
-    const before = paragraph.formatting.spacingBeforePoints;
-    const after = paragraph.formatting.spacingAfterPoints;
-    if (failureSet.has(paragraph)) return false;
-    if (before.known && after.known) return false;
-    // One side is unknown — pass if the other side is explicitly correct
-    const knownSideCorrect =
-      (before.known && isClose(before.value, EXPECTED_PARAGRAPH_SPACING_POINTS)) ||
-      (after.known && isClose(after.value, EXPECTED_PARAGRAPH_SPACING_POINTS));
-    return !knownSideCorrect;
-  });
-  const details = [];
-
-  if (partialUnknowns.length > 0) {
-    details.push(
-      `Paragraph spacing: Some ${label.toLowerCase()} paragraphs have incomplete spacing information. APA Coach reports known before and after values separately when only one side can be determined.`,
-    );
-    details.push(
-      ...groupByDescription(partialUnknowns, (paragraph) => {
-        const before = formatPlainValue(paragraph.formatting.spacingBeforePoints, " pt");
-        const after = formatPlainValue(paragraph.formatting.spacingAfterPoints, " pt");
-        return `Paragraph spacing is before ${before}, after ${after}`;
-      }),
-    );
-  }
-
-  details.push(
-    ...groupByDescription(failures, (paragraph) => {
-      const before = formatResolved(paragraph.formatting.spacingBeforePoints, " pt");
-      const after = formatResolved(paragraph.formatting.spacingAfterPoints, " pt");
-      return `Paragraph spacing is before ${before}, after ${after}`;
-    }),
-  );
-
-  const foundText =
-    partialUnknowns.length > 0
-      ? summarizeParagraphSpacingWithUnknowns(label, applicableParagraphs, failures, partialUnknowns)
-      : summarizeParagraphSpacingFoundText(label, applicableParagraphs, failures);
-
-  return finishCheck(
-    `${label} paragraph spacing`,
-    label === "Heading"
-      ? "APA requires headings to have 0 pt before and 0 pt after."
-      : "APA requires 0 pt before and 0 pt after paragraphs.",
-    foundText,
-    applicableParagraphs,
-    failures,
-    partialUnknowns,
-    details,
-    getHowToFix(`${label} paragraph spacing`),
-    [PARA_SPACING_MSFT_RESOURCE],
-  );
-}
-
-function looksLikeMisformattedHeading(paragraph) {
-  const text = paragraph.text.trim();
-  const bold = paragraph.runs && paragraph.runs.length > 0 && paragraph.runs.every(r => r.bold);
-  const centered = paragraph.formatting.alignment.known && paragraph.formatting.alignment.value === "center";
-  return (bold || centered) && text.length > 0 && text.length <= 100 && !/[.!?;:]$/.test(text);
-}
-
-// APA 7 Level 1 headings are centered and bold — correct alignment, just missing proper Word style.
-function looksLikeApaLevel1Heading(paragraph) {
-  const alignment = paragraph.formatting.alignment;
-  return looksLikeMisformattedHeading(paragraph) &&
-    alignment.known && alignment.value === "center";
-}
-
-// APA 7: abstract body text is flush left — no first-line indent required.
-function isAbstractBodyParagraph(paragraph, allParagraphs) {
-  const idx = allParagraphs.indexOf(paragraph);
-  for (let i = idx - 1; i >= 0; i--) {
-    const p = allParagraphs[i];
-    if (p.text.trim() === "") continue;
-    if (/^abstract$/i.test(p.text.trim())) return true;
-    break;
-  }
-  return false;
-}
-
-function failingParaPreview(paragraph) {
-  const t = paragraph.text.trim();
-  const snippet = t.length > 80 ? t.slice(0, 80) + "…" : t;
-  return looksLikeMisformattedHeading(paragraph) ? `Heading: "${snippet}"` : `Paragraph: "${snippet}"`;
-}
-
-function checkFirstLineIndents(extracted, referencesHeading) {
-  const allParagraphs = extracted.paragraphs;
-  const refParagraphs = new Set(referencesHeading ? getReferenceEntryParagraphs(allParagraphs, referencesHeading) : []);
-  // Exclude: abstract body (no indent per APA 7), Level 1 headings (centered+bold: correctly no indent), reference entries (covered by hanging-indent check)
-  const applicableParagraphs = getParagraphsByRole(extracted, "body").filter(
-    (p) => !isAbstractBodyParagraph(p, allParagraphs) && !looksLikeMisformattedHeading(p) && !refParagraphs.has(p)
-      && p.style.id !== "ListParagraph",
-  );
-  const unknowns = splitUnknowns(applicableParagraphs, "firstLineIndentInches");
-  const checked = applicableParagraphs.length - unknowns.length;
-  const failures = applicableParagraphs.filter((paragraph) => {
-    const indent = paragraph.formatting.firstLineIndentInches;
-    if (indent.known && isClose(indent.value, EXPECTED_FIRST_LINE_INDENT_INCHES)) return false;
-    // A leading tab character satisfies APA's 0.5" indent requirement (APA 7, §2.23)
-    if (/^\t/.test(paragraph.text)) return false;
-    return indent.known;
-  });
-  const matched = checked - failures.length;
-  const headingFailures = failures.filter(looksLikeMisformattedHeading);
-
-  const details = [];
-
-  if (unknowns.length > 0) {
-    details.push(
-      `First-line indent: Unknown for ${unknowns.length} body ${
-        unknowns.length === 1 ? "paragraph" : "paragraphs"
-      }. APA Coach could not determine whether indentation is inherited from a style.`,
-    );
-  }
-
-  details.push(
-    ...groupByDescription(failures, (paragraph) => {
-      return `First-line indent is ${formatResolved(paragraph.formatting.firstLineIndentInches, " in")}`;
-    }),
-  );
-
-  let status;
-  let foundText;
-
-  if (applicableParagraphs.length === 0) {
-    status = "review";
-    foundText = "APA Coach did not find any body paragraphs to check.";
-  } else if (failures.length === 0 && unknowns.length === 0) {
-    status = "pass";
-    foundText = "All body paragraphs use a 0.5-inch first-line indent.";
-  } else if (failures.length > 0) {
-    status = "fail";
-    const n = failures.length;
-    if (headingFailures.length === failures.length) {
-      foundText = `${n} section ${n === 1 ? "heading appears" : "headings appear"} to be formatted as body text without a heading style — these should use Word's built-in heading styles, not manual bold/center formatting.`;
-    } else if (headingFailures.length > 0) {
-      foundText = `${n} ${n === 1 ? "item is" : "items are"} missing the required 0.5-inch first-line indent, including ${headingFailures.length} that ${headingFailures.length === 1 ? "looks like a heading" : "look like headings"} formatted as body text.`;
-    } else {
-      foundText = `${n} body ${n === 1 ? "paragraph is" : "paragraphs are"} missing the required 0.5-inch first-line indent.`;
-    }
-  } else {
-    status = "review";
-    foundText = "These paragraphs appear correct, but may not be using Word's built-in first-line indent.";
-  }
-
-  const missingItems = failures.map(failingParaPreview);
-
-  return {
-    rule: "Body first-line indents",
-    status,
-    passed: status === "pass",
-    expected: "APA requires a 0.5-inch first-line indent.",
-    expectedText: "APA requires a 0.5-inch first-line indent.",
-    foundText,
-    applicable: applicableParagraphs.length,
-    checked,
-    matched,
-    failed: failures.length,
-    unknown: unknowns.length,
-    found:
-      applicableParagraphs.length === 0
-        ? "No applicable paragraphs found"
-        : `Applicable: ${applicableParagraphs.length}, checked: ${checked}, matched: ${matched}, unknown: ${unknowns.length}`,
-    applicableParagraphs: applicableParagraphs.length,
-    details: applicableParagraphs.length === 0 ? ["No applicable paragraphs were found for this check."] : details,
-    howToFix: status === "fail" ? getHowToFix("Body first-line indents") : [],
-    resources: status === "fail" ? [FIRST_LINE_INDENT_MSFT_RESOURCE] : [],
-    missingItems: missingItems.length > 0 ? missingItems : [],
-    missingItemsLabel: missingItems.length > 0 ? "Items without a first-line indent:" : "",
-  };
-}
-
-function isBodyTitle(paragraph, position) {
-  const text = paragraph.text.trim();
-  const alignment = paragraph.formatting.alignment;
-  const indent = paragraph.formatting.firstLineIndentInches;
-  return (
-    position <= 1 &&
-    text.length > 0 &&
-    text.length <= 140 &&
-    alignment.known &&
-    alignment.value === "center" &&
-    (!indent.known || isClose(indent.value, 0))
-  );
-}
-
-function checkAlignment(extracted) {
-  const bodyParagraphs = getParagraphsByRole(extracted, "body");
-  const applicableParagraphs = bodyParagraphs.filter(
-    // APA 7 Level 1 headings are correctly centered+bold — exclude them from alignment failures.
-    // isBodyTitle handles title-page centered text.
-    (paragraph, position) => !isBodyTitle(paragraph, position) && !looksLikeApaLevel1Heading(paragraph),
-  );
-  const unknowns = splitUnknowns(applicableParagraphs, "alignment");
-  const checked = applicableParagraphs.length - unknowns.length;
-  const failures = applicableParagraphs.filter((paragraph) => {
-    const alignment = paragraph.formatting.alignment;
-    return alignment.known && alignment.value !== EXPECTED_ALIGNMENT;
-  });
-  const matched = checked - failures.length;
-  const details = [];
-
-  if (unknowns.length > 0) {
-    details.push(
-      `Alignment: Unknown for ${unknowns.length} body ${
-        unknowns.length === 1 ? "paragraph" : "paragraphs"
-      }. APA Coach could not determine whether alignment is inherited from a style.`,
-    );
-  }
-
-  details.push(
-    ...groupByDescription(failures, (paragraph) => {
-      const alignment = paragraph.formatting.alignment;
-      return `Alignment is ${alignment.value} (${formatSource(alignment.source)})`;
-    }),
-  );
-
-  let status;
-  let foundText;
-
-  const headingFailures = failures.filter(looksLikeMisformattedHeading);
-
-  if (applicableParagraphs.length === 0) {
-    status = "review";
-    foundText = "APA Coach did not find any body paragraphs to check.";
-  } else if (failures.length === 0 && unknowns.length === 0) {
-    status = "pass";
-    foundText = "All body paragraphs use left alignment.";
-  } else if (failures.length > 0) {
-    status = "fail";
-    const n = failures.length;
-    if (headingFailures.length === failures.length) {
-      foundText = `${n} section ${n === 1 ? "heading appears" : "headings appear"} to be formatted as body text with manual center alignment — these should use Word's built-in heading styles instead.`;
-    } else if (headingFailures.length > 0) {
-      foundText = `${n} body ${n === 1 ? "paragraph is" : "paragraphs are"} not left aligned, including ${headingFailures.length} that ${headingFailures.length === 1 ? "looks like a heading" : "look like headings"} formatted as body text.`;
-    } else {
-      foundText = `${n} body ${n === 1 ? "paragraph is" : "paragraphs are"} not left aligned. APA requires left alignment for all body text.`;
-    }
-  } else {
-    status = "review";
-    foundText = "These paragraphs appear correct, but alignment could not be fully verified.";
-  }
-
-  const missingItems = failures.map(failingParaPreview);
-
-  return {
-    rule: "Body alignment",
-    status,
-    passed: status === "pass",
-    expected: "APA expects body text to be left aligned.",
-    expectedText: "APA expects body text to be left aligned.",
-    foundText,
-    applicable: applicableParagraphs.length,
-    checked,
-    matched,
-    failed: failures.length,
-    unknown: unknowns.length,
-    found:
-      applicableParagraphs.length === 0
-        ? "No applicable paragraphs found"
-        : `Applicable: ${applicableParagraphs.length}, checked: ${checked}, matched: ${matched}, unknown: ${unknowns.length}`,
-    applicableParagraphs: applicableParagraphs.length,
-    details: applicableParagraphs.length === 0 ? ["No applicable paragraphs were found for this check."] : details,
-    howToFix: status === "fail" ? getHowToFix("Body alignment") : [],
-    missingItems: missingItems.length > 0 ? missingItems : [],
-    missingItemsLabel: missingItems.length > 0 ? "Items not left aligned:" : "",
-  };
 }
 
 function isReferencesHeading(paragraph) {
@@ -1730,16 +814,6 @@ function hasBrokenReferenceEntries(referenceParagraphs) {
   return false;
 }
 
-function hasExpectedHangingIndent(paragraph) {
-  const hangingIndent = paragraph.formatting.hangingIndentInches;
-  return hangingIndent.known && isClose(hangingIndent.value, EXPECTED_FIRST_LINE_INDENT_INCHES);
-}
-
-function isCentered(paragraph) {
-  const alignment = paragraph.formatting.alignment;
-  return alignment.known && alignment.value === "center";
-}
-
 function looksLikeBareUrl(paragraph) {
   return /^https?:\/\//i.test(paragraph.text.trim());
 }
@@ -1773,18 +847,6 @@ function findReferenceCompletenessIssues(referencesHeading, referenceParagraphs)
 
 // Hanging indent + double spacing formatting, independent of whether the entry's
 // content is complete.
-function findHangingIndentIssues(referenceParagraphs) {
-  const issues = [];
-  const properEntries = referenceParagraphs.filter((p) => !looksLikeBareUrl(p));
-  const missingHangingIndentParagraphs = properEntries.filter((paragraph) => !hasExpectedHangingIndent(paragraph));
-
-  if (missingHangingIndentParagraphs.length > 0) {
-    issues.push(MISSING_HANGING_INDENT_ISSUE);
-  }
-
-  return issues;
-}
-
 function checkReferencesPage(extracted) {
   const referencesHeading = findReferencesHeadingNearEnd(extracted.paragraphs);
   const status = referencesHeading ? "pass" : "fail";
@@ -1818,34 +880,6 @@ function checkReferencesPage(extracted) {
   };
 }
 
-function checkReferencesHeadingAlignment(referencesHeading) {
-  const centered = isCentered(referencesHeading);
-  const status = centered ? "pass" : "fail";
-
-  return {
-    rule: "References heading alignment",
-    status,
-    passed: status === "pass",
-    expected: "APA expects the 'References' heading to be centered.",
-    expectedText: "APA expects the 'References' heading to be centered.",
-    foundText: centered
-      ? "The 'References' heading is centered."
-      : "The 'References' heading is not centered.",
-    applicable: 1,
-    checked: 1,
-    matched: centered ? 1 : 0,
-    failed: centered ? 0 : 1,
-    unknown: 0,
-    found: centered ? "Heading is centered" : "Heading is not centered",
-    applicableParagraphs: 1,
-    details: centered
-      ? ["The References heading uses center alignment."]
-      : ["The References heading does not use center alignment."],
-    howToFix: status === "fail" ? getHowToFix("References heading alignment") : [],
-    resources: status === "fail" ? [ALIGN_TEXT_MSFT_RESOURCE, ALIGN_TEXT_GFG_RESOURCE] : [],
-  };
-}
-
 function checkReferenceCompleteness(extracted, referencesHeading) {
   const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
   const issues = findReferenceCompletenessIssues(referencesHeading, referenceParagraphs);
@@ -1875,197 +909,6 @@ function checkReferenceCompleteness(extracted, referencesHeading) {
     howToFix: status === "fail" ? getHowToFix("Reference completeness") : [],
     resources: [],
   };
-}
-
-function checkReferencesFormatting(extracted, referencesHeading) {
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const issues = findHangingIndentIssues(referenceParagraphs);
-  const status = issues.length > 0 ? "fail" : "pass";
-  const resources = status === "fail" ? [HANGING_INDENT_RESOURCE, HANGING_INDENT_SCRIBBR_RESOURCE] : [];
-
-  return {
-    rule: "Reference hanging indent",
-    status,
-    passed: status === "pass",
-    expected: "APA requires each reference entry to use a 0.5-inch hanging indent and double spacing.",
-    expectedText: "APA requires each reference entry to use a 0.5-inch hanging indent and double spacing.",
-    foundText:
-      status === "fail"
-        ? issues.join(" ")
-        : "Reference entries appear to use basic APA formatting.",
-    applicable: referenceParagraphs.length,
-    checked: referenceParagraphs.length,
-    matched: status === "pass" ? referenceParagraphs.length : Math.max(referenceParagraphs.length - issues.length, 0),
-    failed: issues.length,
-    unknown: 0,
-    found:
-      status === "pass"
-        ? "Reference hanging indents detected"
-        : `Formatting issues detected: ${issues.length}`,
-    applicableParagraphs: referenceParagraphs.length,
-    details: issues,
-    howToFix: status === "fail" ? getHowToFix("Reference hanging indent") : [],
-    resources,
-  };
-}
-
-function checkReferencesLineSpacing(extracted, referencesHeading) {
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const unknowns = splitUnknowns(referenceParagraphs, "lineSpacingMultiple");
-  const failures = referenceParagraphs.filter(
-    (paragraph) =>
-      paragraph.formatting.lineSpacingMultiple.known &&
-      !isClose(paragraph.formatting.lineSpacingMultiple.value, EXPECTED_LINE_SPACING),
-  );
-
-  let foundText;
-  if (referenceParagraphs.length === 0) {
-    foundText = "APA Coach did not find any reference entries to check.";
-  } else if (failures.length > 0) {
-    foundText =
-      "Some references are not double spaced. A hanging indent does not replace double spacing—both are required.";
-  } else if (unknowns.length > 0) {
-    foundText = "Reference line spacing could not be fully verified. This may need a quick check.";
-  } else {
-    foundText = "All reference entries use double spacing.";
-  }
-
-  const details = [];
-
-  if (unknowns.length > 0) {
-    details.push(
-      `Line spacing: Unknown for ${unknowns.length} reference ${
-        unknowns.length === 1 ? "paragraph" : "paragraphs"
-      }. APA Coach could not determine whether spacing is inherited from a style.`,
-    );
-  }
-
-  details.push(
-    ...groupByDescription(failures, (paragraph) => {
-      return `Line spacing is ${formatResolved(paragraph.formatting.lineSpacingMultiple, "x")}`;
-    }),
-  );
-
-  return finishCheck(
-    "References line spacing",
-    "APA requires references to be double spaced with a hanging indent.",
-    foundText,
-    referenceParagraphs,
-    failures,
-    unknowns,
-    details,
-    getHowToFix("References line spacing"),
-    [LINE_SPACING_MSFT_RESOURCE],
-  );
-}
-
-function checkReferencesStartNewPage(extracted, referencesHeading) {
-  const rule = "References start on new page";
-  const expected = "The References section must begin on a new page, separated from the body of the paper with a hard page break.";
-
-  if (referencesHeading.synthetic) {
-    return {
-      rule, status: "review", passed: false, expected, expectedText: expected,
-      foundText: "References heading location is uncertain — could not verify whether it starts on a new page.",
-      applicable: 1, checked: 0, matched: 0, failed: 0, unknown: 1,
-      found: "Unable to verify", applicableParagraphs: 1, details: [], howToFix: [], resources: [],
-    };
-  }
-
-  const allParas = extracted.paragraphs;
-  const refPos = allParas.findIndex((p) => p.index === referencesHeading.index);
-  const precedingPara = refPos > 0 ? allParas[refPos - 1] : null;
-
-  // pageBreakBefore on the heading itself is always reliable
-  if (referencesHeading.pageBreakBefore === true) {
-    return {
-      rule, status: "pass", passed: true, expected, expectedText: expected,
-      foundText: "References section begins on a new page.",
-      applicable: 1, checked: 1, matched: 1, failed: 0, unknown: 0,
-      found: "New page detected", applicableParagraphs: 1, details: [], howToFix: [], resources: [],
-    };
-  }
-
-  // endsWithPageBreak on the preceding paragraph is only reliable when both
-  // the heading and that paragraph are direct body children (not from sdts).
-  // collectParagraphNodes does not preserve interleave order between body.p
-  // and body.sdt, so a page break inside an sdt may appear adjacent to the
-  // References heading in our list even when it isn't in the real document.
-  const precedingOrderReliable =
-    precedingPara && !referencesHeading.fromSdt && !precedingPara.fromSdt;
-
-  if (precedingOrderReliable && precedingPara.endsWithPageBreak) {
-    return {
-      rule, status: "pass", passed: true, expected, expectedText: expected,
-      foundText: "References section begins on a new page.",
-      applicable: 1, checked: 1, matched: 1, failed: 0, unknown: 0,
-      found: "New page detected", applicableParagraphs: 1, details: [], howToFix: [], resources: [],
-    };
-  }
-
-  if (!precedingPara) {
-    return {
-      rule, status: "review", passed: false, expected, expectedText: expected,
-      foundText: "Could not determine whether the References section starts on a new page — please verify manually.",
-      applicable: 1, checked: 0, matched: 0, failed: 0, unknown: 1,
-      found: "Unable to verify", applicableParagraphs: 1, details: [], howToFix: [], resources: [],
-    };
-  }
-
-  if (!precedingOrderReliable) {
-    return {
-      rule, status: "review", passed: false, expected, expectedText: expected,
-      foundText: "Could not verify page break placement — your References section appears to use Word's built-in bibliography tool, which wraps references in a content control that APA Coach cannot fully inspect. Please verify manually that References starts on a new page, and consider rebuilding your references list by typing it directly in the document rather than using Word's built-in tool.",
-      applicable: 1, checked: 0, matched: 0, failed: 0, unknown: 1,
-      found: "Unable to verify (Word bibliography tool detected)", applicableParagraphs: 1, details: [], howToFix: [], resources: [],
-    };
-  }
-
-  return finishCheck(
-    rule,
-    expected,
-    "The References section does not appear to start on a new page.",
-    [referencesHeading],
-    [referencesHeading],
-    [],
-    ["No hard page break was found before the References heading. Insert a page break at the end of the last body paragraph."],
-    getHowToFix(rule),
-    [],
-  );
-}
-
-function checkReferencesNumbered(extracted, referencesHeading) {
-  const rule = "References numbered";
-  const expected = "Reference entries must not use numbered or bulleted lists. APA uses a plain hanging-indent format with no list markers.";
-
-  const referenceParagraphs = getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading);
-  const numbered = referenceParagraphs.filter((p) => p.numPr !== null && p.numPr !== undefined);
-
-  if (numbered.length === 0) {
-    return finishCheck(
-      rule,
-      expected,
-      "No list numbering or bullets detected on reference entries.",
-      referenceParagraphs,
-      [],
-      [],
-      [],
-      [],
-      [],
-    );
-  }
-
-  return finishCheck(
-    rule,
-    expected,
-    `${numbered.length} reference ${numbered.length === 1 ? "entry" : "entries"} appear to use automatic list numbering or bullets.`,
-    referenceParagraphs,
-    numbered,
-    [],
-    numbered.map((p) => `Paragraph ${p.index}: "${p.text.slice(0, 60)}${p.text.length > 60 ? "…" : ""}"`),
-    getHowToFix(rule),
-    [],
-  );
 }
 
 function checkInlineCitations(extracted, referencesHeading) {
@@ -2478,75 +1321,6 @@ function checkUnconvertedMarkup(extracted, referencesHeading) {
       getHowToFix(rule), []),
     missingItems: missingItems.length > 0 ? missingItems : [],
     missingItemsLabel: missingItems.length > 0 ? "Paragraphs with markup symbols:" : "",
-  };
-}
-
-function checkFonts(extracted) {
-  const rule = "Font";
-  const expected = "APA recommends 12-point Times New Roman throughout the document.";
-
-  const explicitSizes = new Set();
-  const explicitFamilies = new Set();
-
-  for (const p of extracted.paragraphs) {
-    if (p.role === "blank" || !p.fonts) continue;
-    for (const s of p.fonts.sizes) explicitSizes.add(s);
-    for (const f of p.fonts.families) explicitFamilies.add(f);
-  }
-
-  // Fall back to document defaults only when paragraphs have no explicit font info
-  const allSizes = explicitSizes.size > 0 ? explicitSizes : new Set(
-    extracted.fontDefaults?.sizePoints != null ? [extracted.fontDefaults.sizePoints] : [],
-  );
-  const allFamilies = explicitFamilies.size > 0 ? explicitFamilies : new Set(
-    extracted.fontDefaults?.family ? [extracted.fontDefaults.family] : [],
-  );
-
-  if (allSizes.size === 0 && allFamilies.size === 0) {
-    return {
-      rule, status: "review", passed: false,
-      expected, expectedText: expected,
-      foundText: "APA Coach could not detect font information in this document.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "No font info", applicableParagraphs: 0,
-      details: [], howToFix: [], resources: [],
-    };
-  }
-
-  const sortedSizes = [...allSizes].sort((a, b) => a - b);
-  const oversized = sortedSizes.filter((s) => s > 12);
-  const issues = [];
-
-  if (oversized.length > 0) {
-    issues.push("Font size exceeds 12pt.");
-  }
-  if (allSizes.size > 1) {
-    issues.push(`Multiple font sizes detected: ${sortedSizes.map((s) => s + "pt").join(", ")}.`);
-  }
-  if (allFamilies.size > 1) {
-    issues.push(`Multiple fonts detected: ${[...allFamilies].join(", ")}.`);
-  }
-
-  const status = issues.length > 0 ? "fail" : "pass";
-  const sizeLabel = sortedSizes.length === 1 ? sortedSizes[0] + "pt" : sortedSizes.map((s) => s + "pt").join("/");
-  const familyLabel = allFamilies.size === 1 ? [...allFamilies][0] : `${allFamilies.size} fonts`;
-
-  return {
-    rule, status, passed: status === "pass",
-    expected, expectedText: expected,
-    foundText:
-      status === "pass"
-        ? `Font appears consistent: ${sizeLabel} ${familyLabel}.`
-        : issues.join(" "),
-    applicable: allSizes.size + allFamilies.size,
-    checked: allSizes.size + allFamilies.size,
-    matched: status === "pass" ? allSizes.size + allFamilies.size : 0,
-    failed: issues.length, unknown: 0,
-    found: status === "pass" ? "Font consistent" : `${issues.length} font issue(s) detected`,
-    applicableParagraphs: extracted.paragraphs.filter((p) => p.role !== "blank").length,
-    details: issues,
-    howToFix: status === "fail" ? getHowToFix("Font") : [],
-    resources: [],
   };
 }
 
@@ -3811,138 +2585,19 @@ function checkSecondaryCitations(extracted, referencesHeading) {
 // ─── Heading checks (numbered section headings) ──────────────────────────────
 
 // Minor words that may stay lowercase in Title Case (except as the first word).
-const TITLE_CASE_MINOR_WORDS = new Set([
-  "a", "an", "the", "and", "but", "or", "nor", "for", "so", "yet", "as", "at",
-  "by", "in", "of", "off", "on", "per", "to", "up", "via", "with", "from",
-  "into", "onto", "over", "than", "that",
-]);
-
 // True when every major word in the heading text starts with a capital letter.
-function isTitleCaseHeading(text) {
-  const words = (text || "").split(/\s+/).filter(Boolean);
-  for (let i = 0; i < words.length; i++) {
-    const bare = words[i].replace(/^[^A-Za-zÀ-ÿ]+|[^A-Za-zÀ-ÿ]+$/g, "");
-    if (!bare) continue;
-    if (i !== 0 && TITLE_CASE_MINOR_WORDS.has(bare.toLowerCase())) continue;
-    if (bare.length > 1 && bare === bare.toUpperCase()) continue; // acronym
-    if (/^[a-zà-ÿ]/.test(bare)) return false;
-  }
-  return true;
-}
-
-function isHeadingBold(paragraph) {
-  const runs = paragraph.runs || [];
-  return runs.length > 0 && runs.every((r) => r.bold);
-}
-
-function isLeftAligned(paragraph) {
-  const a = paragraph.formatting.alignment.value;
-  return a === null || a === undefined || a === "left" || a === "start" || a === "both";
-}
-
 // Numbered content headings (excludes the References heading and any heading after it).
-function getNumberedHeadings(extracted, referencesHeading) {
-  return extracted.paragraphs.filter(
-    (p) =>
-      p.role === "heading" &&
-      p.headingNumber &&
-      (!referencesHeading || p.index < referencesHeading.index),
-  );
-}
-
-function headingPreview(p) {
-  const t = (p.text || "").trim();
-  return t.length > 60 ? t.slice(0, 60) + "…" : t;
-}
-
-function checkHeadingNumbering(extracted, referencesHeading) {
-  const rule = "Heading numbering";
-  const expected = 'APA headings are not numbered — remove section numbers such as "1", "3.1", or "3.1.1".';
-  const headings = getNumberedHeadings(extracted, referencesHeading);
-  const details = headings.map((p) => `Heading should not be numbered: "${headingPreview(p)}"`);
-  const foundText =
-    headings.length > 0
-      ? `${headings.length} heading${headings.length === 1 ? "" : "s"} use section numbering, which APA does not use.`
-      : "No numbered headings found.";
-  return finishCheck(rule, expected, foundText, headings, headings, [], details,
-    getHowToFix(rule), [APA_HEADINGS_RESOURCE]);
-}
-
-function checkHeadingTitleCase(extracted, referencesHeading) {
-  const rule = "Heading capitalization";
-  const expected = "APA headings use Title Case — capitalize the first word and all major words.";
-  const headings = getNumberedHeadings(extracted, referencesHeading);
-  const failures = headings.filter((p) => !isTitleCaseHeading(p.headingTextOnly || p.text));
-  const details = failures.map((p) => `Heading should use Title Case, not sentence case: "${headingPreview(p)}"`);
-  const foundText =
-    failures.length > 0
-      ? `${failures.length} heading${failures.length === 1 ? "" : "s"} use sentence case instead of Title Case.`
-      : "Heading capitalization appears correct.";
-  return finishCheck(rule, expected, foundText, headings, failures, [], details,
-    getHowToFix(rule), [APA_HEADINGS_RESOURCE]);
-}
-
-function checkHeadingBold(extracted, referencesHeading) {
-  const rule = "Heading bold";
-  const expected = "APA headings (levels 1–3) are bold.";
-  const headings = getNumberedHeadings(extracted, referencesHeading);
-  const failures = headings.filter((p) => !isHeadingBold(p));
-  const details = failures.map((p) => `Heading should be bold: "${headingPreview(p)}"`);
-  const foundText =
-    failures.length > 0
-      ? `${failures.length} heading${failures.length === 1 ? "" : "s"} are not bold.`
-      : "Heading bold formatting appears correct.";
-  return finishCheck(rule, expected, foundText, headings, failures, [], details,
-    getHowToFix(rule), [APA_HEADINGS_RESOURCE]);
-}
-
-function checkHeadingLevelFormat(extracted, referencesHeading) {
-  const rule = "Heading level alignment";
-  const expected = "APA Level 1 headings are centered; Level 2 and lower are flush left.";
-  const headings = getNumberedHeadings(extracted, referencesHeading);
-  const failures = [];
-  const details = [];
-  for (const p of headings) {
-    const centered = p.formatting.alignment.value === "center";
-    if (p.headingLevel === 1 && !centered) {
-      failures.push(p);
-      details.push(`Level 1 heading should be centered: "${headingPreview(p)}"`);
-    } else if (p.headingLevel >= 2 && centered) {
-      failures.push(p);
-      details.push(`Level ${p.headingLevel} heading should be flush left, not centered: "${headingPreview(p)}"`);
-    }
-  }
-  const foundText =
-    failures.length > 0
-      ? `${failures.length} heading${failures.length === 1 ? "" : "s"} use the wrong alignment for their level.`
-      : "Heading alignment matches the heading levels.";
-  return finishCheck(rule, expected, foundText, headings, failures, [], details,
-    getHowToFix(rule), [APA_HEADINGS_RESOURCE]);
-}
-
 function checkApaFormatting(extracted) {
   const referencesHeading = findReferencesHeadingNearEnd(extracted.paragraphs);
-  const bodyParagraphs = getParagraphsByRole(extracted, "body").filter(
-    (paragraph) => !referencesHeading || paragraph.index < referencesHeading.index,
-  );
 
   const bodyText = extracted.paragraphs
     .filter((p) => p.role !== "blank" && (!referencesHeading || p.index < referencesHeading.index))
     .map((p) => p.text)
     .join(" ");
   const hasCitations = extractInlineCitationKeys(bodyText).length > 0;
-  const hasNumberedHeadings = getNumberedHeadings(extracted, referencesHeading).length > 0;
 
   const checks = [
-    checkPageNumbering(extracted),
-    checkTitlePage(extracted),
     checkReferencesPage(extracted),
-    ...(hasNumberedHeadings ? [
-      checkHeadingNumbering(extracted, referencesHeading),
-      checkHeadingTitleCase(extracted, referencesHeading),
-      checkHeadingBold(extracted, referencesHeading),
-      checkHeadingLevelFormat(extracted, referencesHeading),
-    ] : []),
     checkInlineCitations(extracted, referencesHeading),
     checkPersonalCommunications(extracted, referencesHeading),
     checkSecondaryCitations(extracted, referencesHeading),
@@ -3955,11 +2610,7 @@ function checkApaFormatting(extracted) {
     checkCitationAlphabeticalOrder(extracted, referencesHeading),
     checkCitationYearSuffixes(extracted, referencesHeading),
     ...(referencesHeading ? [
-      ...(referencesHeading.synthetic ? [] : [checkReferencesHeadingAlignment(referencesHeading)]),
-      checkReferencesStartNewPage(extracted, referencesHeading),
-      checkReferencesNumbered(extracted, referencesHeading),
       checkReferenceCompleteness(extracted, referencesHeading),
-      checkReferencesFormatting(extracted, referencesHeading),
       ...(hasCitations ? [
         checkUncitedReferences(extracted, referencesHeading),
         checkUnmatchedCitations(extracted, referencesHeading),
@@ -3977,15 +2628,6 @@ function checkApaFormatting(extracted) {
       checkReferenceItalics(extracted, referencesHeading),
       checkReferencePunctuation(extracted, referencesHeading),
     ] : []),
-    checkMargins(extracted),
-    checkLineSpacingForParagraphs(bodyParagraphs, "Body line spacing", "Body"),
-    checkLineSpacingForRole(extracted, "heading", "Heading"),
-    ...(referencesHeading ? [checkReferencesLineSpacing(extracted, referencesHeading)] : []),
-    checkParagraphSpacingForRole(extracted, "body", "Body"),
-    checkParagraphSpacingForRole(extracted, "heading", "Heading"),
-    checkFirstLineIndents(extracted, referencesHeading),
-    checkAlignment(extracted),
-    checkFonts(extracted),
     checkUnconvertedMarkup(extracted, referencesHeading),
   ].filter(Boolean); // some checks (e.g. Citation alphabetical order) return null when not applicable
 
@@ -3998,25 +2640,14 @@ function checkApaFormatting(extracted) {
 
 module.exports = {
   checkApaFormatting,
-  checkPageNumbering,
-  checkTitlePage,
   checkReferencesPage,
-  checkReferencesHeadingAlignment,
   checkReferenceCompleteness,
-  checkReferencesFormatting,
-  checkMargins,
-  checkLineSpacingForRole,
-  checkReferencesLineSpacing,
-  checkParagraphSpacingForRole,
-  checkFirstLineIndents,
-  checkAlignment,
   checkInlineCitations,
   checkUncitedReferences,
   checkUnmatchedCitations,
   checkReferenceDOIs,
   checkReferenceShortLinks,
   checkUnapprovedSources,
-  checkFonts,
   checkUnconvertedMarkup,
   parseReferenceEntry,
   classifyReferenceKind,
@@ -4028,12 +2659,6 @@ module.exports = {
   checkReferencePunctuation,
   checkReferenceDOIFormat,
   checkReferenceForbiddenPhrases,
-  checkHeadingNumbering,
-  checkHeadingTitleCase,
-  checkHeadingBold,
-  checkHeadingLevelFormat,
-  checkReferencesStartNewPage,
-  checkReferencesNumbered,
   checkPersonalCommunications,
   checkSecondaryCitations,
   checkCitationAmpersandUsage,
