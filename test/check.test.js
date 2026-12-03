@@ -6,7 +6,7 @@ const PASTED_TEXT = [
   "Sleep and Memory",
   "1 Introduction",
   "Sleep supports memory consolidation (Smith & Jones, 2020).",
-  "References",
+  "Literaturverzeichnis",
   "Smith, A., & Jones, B. (2020). Sleep and memory. Journal of Sleep Research, 12(3), 45-67. https://doi.org/10.1000/xyz123",
 ].join("\n");
 

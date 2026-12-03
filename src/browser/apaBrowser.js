@@ -1,4 +1,5 @@
 import { check } from "../check.js";
+export { hasReferenceListHeading } from "../check.js";
 import { verifyReferenceLinks } from "../checks/verifyReferenceLinks.js";
 import { ui } from "../strings/de.js";
 
@@ -26,8 +27,10 @@ function makeOfflineSkippedCheck() {
 
 // Runs the Check on the Pasted text, then (until ticket #14 moves link lookups
 // behind their own button) verifies reference links in the browser.
-export async function analyzePastedText(text, onProgress) {
-  const { rules, referenceGroups } = check(text);
+// listMode ("body" | "referenceList") is the student's choice for Pasted text
+// without a Reference list heading.
+export async function analyzePastedText(text, listMode, onProgress) {
+  const { rules, referenceGroups } = check(text, listMode);
   const checks = [...rules];
 
   if (!navigator.onLine) {

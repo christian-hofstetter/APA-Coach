@@ -2,14 +2,18 @@
 //
 // check(text, listMode?) → CheckResult
 //   text      the Pasted text, plain (ADR 0005)
-//   listMode  optional "body" | "referenceList", for Pasted text without a
-//             reference list heading (honoured from ticket #6 on)
+//   listMode  optional "body" | "referenceList": what the Pasted text is when it
+//             has no Reference list heading („Literaturverzeichnis", „Literatur",
+//             „Referenzen"). Ignored when the heading is present.
+//
+// CheckResult.hasReferenceListHeading tells the interface whether to offer the
+// „Fließtext" / „Literaturverzeichnis" choice.
 //
 // Pure and synchronous: no DOM, no network. Runs identically in Node and in the
 // webview.
 
 const { splitPastedText } = require("./checks/splitPastedText");
-const { checkApaFormatting } = require("./checks/checkApaFormatting");
+const { checkApaFormatting, findReferenceListHeading } = require("./checks/checkApaFormatting");
 
 function summarize(rules) {
   const count = (status) => rules.filter((rule) => rule.status === status).length;
@@ -22,10 +26,16 @@ function summarize(rules) {
   };
 }
 
-function check(text, listMode) { // eslint-disable-line no-unused-vars
+function check(text, listMode) {
   const paragraphs = splitPastedText(String(text ?? ""));
-  const { checks: rules, referenceGroups } = checkApaFormatting({ paragraphs });
-  return { rules, summary: summarize(rules), referenceGroups };
+  const { checks: rules, referenceGroups, hasReferenceListHeading } = checkApaFormatting({ paragraphs }, { listMode });
+  return { rules, summary: summarize(rules), referenceGroups, hasReferenceListHeading };
 }
 
-module.exports = { check };
+// Whether the Pasted text has a Reference list heading, so the paste screen
+// knows whether to offer the „Fließtext" / „Literaturverzeichnis" choice.
+function hasReferenceListHeading(text) {
+  return findReferenceListHeading(splitPastedText(String(text ?? ""))) !== null;
+}
+
+module.exports = { check, hasReferenceListHeading };

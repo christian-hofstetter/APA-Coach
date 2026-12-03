@@ -162,21 +162,33 @@ function getHowToFix(id) {
   return ruleText(id).howToFix;
 }
 
+// The Reference list heading: a line that reads „Literaturverzeichnis", „Literatur"
+// or „Referenzen", ignoring case, surrounding whitespace and section numbering.
+const REFERENCE_LIST_HEADINGS = ["literaturverzeichnis", "literatur", "referenzen"];
+
 function isReferencesHeading(paragraph) {
-  const text = paragraph.text.trim().replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, "").toLowerCase();
-  return text === "references" || text === "reference";
+  const text = paragraph.text.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "").toLocaleLowerCase("de");
+  return REFERENCE_LIST_HEADINGS.includes(text);
 }
 
-function findReferencesHeadingNearEnd(paragraphs) {
+function findReferenceListHeading(paragraphs) {
+  return paragraphs.filter(isReferencesHeading).pop() ?? null;
+}
+
+// Where the Reference list starts: at its heading if there is one; otherwise as
+// the student's listMode says ("referenceList": the whole Pasted text, "body":
+// nowhere); otherwise guessed from reference-entry-shaped lines near the end.
+function findReferencesHeadingNearEnd(paragraphs, listMode) {
+  const heading = findReferenceListHeading(paragraphs);
+  if (heading) return heading;
+  if (listMode === "referenceList") return { index: 0, text: "", synthetic: true, fromListMode: true };
+  if (listMode === "body") return null;
+
   // Use last non-blank paragraph as ceiling to ignore trailing blank pages
   const nonBlank = paragraphs.filter((p) => p.text.trim().length > 0);
   if (nonBlank.length === 0) return null;
   const lastNonBlankIndex = nonBlank[nonBlank.length - 1].index;
   const threshold = Math.floor(lastNonBlankIndex * 0.6);
-
-  // Look for an explicit "References" heading
-  const heading = paragraphs.find((p) => p.index > threshold && isReferencesHeading(p));
-  if (heading) return heading;
 
   // Fallback: find first run of reference-entry-style paragraphs after the threshold
   // (handles documents where the References heading is missing)
@@ -617,8 +629,7 @@ function findReferenceCompletenessIssues(referencesHeading, referenceParagraphs)
 
 // Hanging indent + double spacing formatting, independent of whether the entry's
 // content is complete.
-function checkReferencesPage(extracted) {
-  const referencesHeading = findReferencesHeadingNearEnd(extracted.paragraphs);
+function checkReferencesPage(extracted, referencesHeading = findReferencesHeadingNearEnd(extracted.paragraphs)) {
   const status = referencesHeading ? "pass" : "fail";
   const isSynthetic = referencesHeading && referencesHeading.synthetic;
 
@@ -2357,8 +2368,14 @@ function checkSecondaryCitations(extracted, referencesHeading) {
 // Minor words that may stay lowercase in Title Case (except as the first word).
 // True when every major word in the heading text starts with a capital letter.
 // Numbered content headings (excludes the References heading and any heading after it).
-function checkApaFormatting(extracted) {
-  const referencesHeading = findReferencesHeadingNearEnd(extracted.paragraphs);
+// listMode ("body" | "referenceList") applies only when the Pasted text has no
+// Reference list heading. When it does apply, the student has said what the
+// Pasted text is, so the References page Rule (and, for a bare Reference list,
+// the In-text citations Rule) would only be noise and is left out.
+function checkApaFormatting(extracted, { listMode } = {}) {
+  const hasReferenceListHeading = findReferenceListHeading(extracted.paragraphs) !== null;
+  const listModeApplies = !hasReferenceListHeading && (listMode === "body" || listMode === "referenceList");
+  const referencesHeading = findReferencesHeadingNearEnd(extracted.paragraphs, listModeApplies ? listMode : undefined);
 
   const bodyText = extracted.paragraphs
     .filter((p) => p.role !== "blank" && (!referencesHeading || p.index < referencesHeading.index))
@@ -2367,8 +2384,8 @@ function checkApaFormatting(extracted) {
   const hasCitations = extractInlineCitationKeys(bodyText).length > 0;
 
   const checks = [
-    checkReferencesPage(extracted),
-    checkInlineCitations(extracted, referencesHeading),
+    listModeApplies ? null : checkReferencesPage(extracted, referencesHeading),
+    listMode === "referenceList" && listModeApplies ? null : checkInlineCitations(extracted, referencesHeading),
     checkPersonalCommunications(extracted, referencesHeading),
     checkSecondaryCitations(extracted, referencesHeading),
     checkCitationAmpersandUsage(extracted, referencesHeading),
@@ -2405,11 +2422,12 @@ function checkApaFormatting(extracted) {
     ? groupReferenceEntries(getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading))
     : [];
 
-  return { checks, referenceGroups };
+  return { checks, referenceGroups, hasReferenceListHeading };
 }
 
 module.exports = {
   checkApaFormatting,
+  findReferenceListHeading,
   checkReferencesPage,
   checkReferenceCompleteness,
   checkInlineCitations,
