@@ -407,8 +407,8 @@ function extractInlineCitationKeys(bodyText) {
   while ((m = parenRe.exec(bodyText)) !== null) {
     const content = m[1];
     if (!/\d{4}|n\.\s?d\./.test(content)) continue;
-    if (/\bpersonal\s+communication\b/i.test(content)) continue;
-    if (/\bas\s+cited\s+in\b/i.test(content)) continue;
+    if (PERSONAL_COMMUNICATION_RE.test(content)) continue;
+    if (SECONDARY_CITATION_RE.test(content)) continue;
     const segments = content.split(";");
     for (const seg of segments) {
       const parsed = parseCitationSegment(seg.trim());
@@ -941,8 +941,8 @@ function checkCitationTitleFormat(extracted, referencesHeading) {
     while ((m = parenRe.exec(text)) !== null) {
       const inner = m[1];
       if (!/\d{4}|n\.\s?d\./.test(inner)) continue;
-      if (/\bpersonal\s+communication\b/i.test(inner)) continue;
-      if (/\bas\s+cited\s+in\b/i.test(inner)) continue;
+      if (PERSONAL_COMMUNICATION_RE.test(inner)) continue;
+      if (SECONDARY_CITATION_RE.test(inner)) continue;
 
       let searchFrom = m.index;
       for (const rawSeg of inner.split(";")) {
@@ -1930,62 +1930,62 @@ function citationRuleResult(id, findings, applicable, failStatus = "fail") {
   };
 }
 
+// A German date: „3. März 2024", „15. Jänner 2023".
+const GERMAN_DATE_RE = /\d{1,2}\.\s*(?:Januar|Jänner|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\s+(\d{4})/u;
+// Initials, then the surname: „J. A. Müller", „S. Weber".
+const INITIALS_NAME_RE = new RegExp(`^(?:\\p{Lu}\\.\\s?(?:-\\p{Lu}\\.\\s?)?)+\\s*(${PARTICLE_SURNAME})$`, "u");
+// The same name in running text right before the parenthesis.
+const NAME_BEFORE_PAREN_RE = new RegExp(`((?:\\p{Lu}\\.\\s?)*\\s*${PARTICLE_SURNAME})\\s*$`, "u");
+
+// Personal communications: „(J. A. Müller, persönliche Mitteilung, 3. März
+// 2024)" with initials and a German date, and never in the Reference list (GÖ).
 function checkPersonalCommunications(extracted, referencesHeading) {
   const id = "personal-communication";
-  const expected = "Personal communications use the format: (F. M. Last, personal communication, Month Day, Year).";
-  const bodyText = getBodyText(extracted, referencesHeading);
+  const findings = [];
+  const communications = []; // { surname, year } of each one, to find it in the Reference list
 
-  const re = /\(([^)]*\bpersonal\s+communication\b[^)]*)\)/gi;
-  const found = [];
-  let m;
-  while ((m = re.exec(bodyText)) !== null) found.push({ inner: m[1], raw: m[0] });
+  for (const p of getBodyParagraphs(extracted, referencesHeading)) {
+    for (const paren of p.text.matchAll(/\(([^()]{2,300})\)/g)) {
+      const inner = paren[1];
+      const phrase = inner.match(PERSONAL_COMMUNICATION_RE);
+      if (!phrase) continue;
+      const parenFinding = (kind) => findingInParagraph(id, kind, p, paren.index, paren[0].length);
 
-  if (found.length === 0) {
-    return {
-      id, status: "pass", passed: true, expected, expectedText: expected,
-      foundText: "No personal communication citations found.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "No personal communications", applicableParagraphs: 0,
-      details: [], howToFix: [], resources: [],
-    };
-  }
+      if (/^personal/i.test(phrase[0])) {
+        findings.push(findingInParagraph(id, "english-phrase", p, paren.index + 1 + phrase.index, phrase[0].length));
+      }
 
-  const failures = [];
-  const details = [];
+      // Parenthetical „(J. A. Müller, persönliche Mitteilung, …)" or narrative
+      // „J. A. Müller (persönliche Mitteilung, …)".
+      const namePart = inner.slice(0, phrase.index).trim().replace(/,$/, "").trim();
+      const name = namePart || (p.text.slice(0, paren.index).match(NAME_BEFORE_PAREN_RE)?.[1].trim() ?? "");
+      const withInitials = name.match(INITIALS_NAME_RE);
+      if (!withInitials) findings.push(parenFinding("initials"));
 
-  for (const { inner, raw } of found) {
-    const issues = [];
-    // Must have initials + last name before "personal communication"
-    const beforePhrase = inner.replace(/\bpersonal\s+communication\b.*/i, "").trim().replace(/,\s*$/, "");
-    if (!/^\p{Lu}\.\s/u.test(beforePhrase)) {
-      issues.push("include the person's full initials and last name (e.g., J. A. Smith)");
-    }
-    // Must have a specific date (month + day or month alone + year) after the phrase
-    const afterPhrase = inner.replace(/.*\bpersonal\s+communication\b,?\s*/i, "");
-    if (!/\b(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\.?\s+\d/i.test(afterPhrase)) {
-      issues.push("include the specific date (e.g., March 15, 2024)");
-    }
-    if (issues.length > 0) {
-      failures.push(raw);
-      details.push(`Personal communication "${raw}" — please ${issues.join(" and ")}.`);
+      const date = inner.slice(phrase.index + phrase[0].length).match(GERMAN_DATE_RE);
+      if (!date) findings.push(parenFinding("date"));
+
+      const surname = withInitials ? withInitials[1] : name.split(/\s+/).pop();
+      const year = date ? date[1] : inner.match(/\d{4}/)?.[0];
+      communications.push({ surname, year });
     }
   }
 
-  const total = found.length;
-  const passed = total - failures.length;
-  const status = failures.length > 0 ? "fail" : "pass";
+  // A personal communication in the Reference list: an entry that says so, or
+  // one by the same person in the same year.
+  if (referencesHeading && communications.length > 0) {
+    for (const p of getReferenceEntryParagraphs(extracted.paragraphs, referencesHeading)) {
+      const key = extractReferenceKey(p.text);
+      const isCommunication =
+        PERSONAL_COMMUNICATION_RE.test(p.text) ||
+        (key && communications.some((c) => c.surname && namesMatch(c.surname, key.lastName) && c.year === key.year));
+      if (!isCommunication) continue;
+      const leading = p.text.match(/^\s*/)[0].length;
+      findings.push(findingInParagraph(id, "in-reference-list", p, leading, p.text.trim().length));
+    }
+  }
 
-  return {
-    id, status, passed: status === "pass", expected, expectedText: expected,
-    foundText:
-      status === "pass"
-        ? `${total} personal communication citation${total === 1 ? "" : "s"} found and formatted correctly.`
-        : `${failures.length} personal communication citation${failures.length === 1 ? "" : "s"} appear to have formatting issues.`,
-    applicable: total, checked: total, matched: passed, failed: failures.length, unknown: 0,
-    found: `${total} personal communication(s) found`,
-    applicableParagraphs: 0, details,
-    howToFix: status === "fail" ? getHowToFix(id) : [], resources: [],
-  };
+  return citationRuleResult(id, findings, communications.length);
 }
 
 // „und" (or English "and") between two author names inside parentheses.
@@ -2117,8 +2117,8 @@ function checkCitationComma(extracted, referencesHeading) {
   while ((m = parenRe.exec(bodyText)) !== null) {
     const content = m[1].trim();
     if (!/\d{4}|n\.\s?d\./.test(content)) continue;
-    if (/\bpersonal\s+communication\b/i.test(content)) continue;
-    if (/\bas\s+cited\s+in\b/i.test(content)) continue;
+    if (PERSONAL_COMMUNICATION_RE.test(content)) continue;
+    if (SECONDARY_CITATION_RE.test(content)) continue;
 
     // Missing comma: author-like content starts with a capital letter,
     // and a non-comma char is followed directly by a space and the year.
@@ -2240,7 +2240,7 @@ function checkCitationMultipleSources(extracted, referencesHeading) {
   while ((m = parenRe.exec(bodyText)) !== null) {
     const inner = m[1];
     if (!/\b\d{4}[a-z]?\b|n\.\s?d\./.test(inner)) continue;
-    if (/\bpersonal\s+communication\b/i.test(inner)) continue;
+    if (PERSONAL_COMMUNICATION_RE.test(inner)) continue;
     // If there's a year followed by comma+space+capital letter (suggests another author, not page/issue)
     // A German page reference („2020, S. 12") is not another author.
     if (/\d{4}[a-z]?,\s+(?!S\.\s*\d)\p{Lu}/u.test(inner) && !inner.includes(";")) {
@@ -2285,8 +2285,8 @@ function checkCitationAlphabeticalOrder(extracted, referencesHeading) {
   while ((m = parenRe.exec(bodyText)) !== null) {
     const inner = m[1];
     if (!/\d{4}|n\.\s?d\./.test(inner)) continue;
-    if (/\bpersonal\s+communication\b/i.test(inner)) continue;
-    if (/\bas\s+cited\s+in\b/i.test(inner)) continue;
+    if (PERSONAL_COMMUNICATION_RE.test(inner)) continue;
+    if (SECONDARY_CITATION_RE.test(inner)) continue;
 
     const segs = inner.split(";").map((s) => s.trim());
     if (segs.length < 2) continue; // only multi-source parentheticals are in scope
@@ -2347,7 +2347,7 @@ function checkCitationYearSuffixes(extracted, referencesHeading) {
   let m;
   while ((m = parenRe.exec(bodyText)) !== null) {
     const inner = m[1];
-    if (/\bpersonal\s+communication\b/i.test(inner)) continue;
+    if (PERSONAL_COMMUNICATION_RE.test(inner)) continue;
     for (const seg of inner.split(";")) {
       const yearSuffixM = seg.match(/\b(\d{4})([a-z])\b/);
       if (!yearSuffixM) continue;
@@ -2412,37 +2412,22 @@ function checkCitationYearSuffixes(extracted, referencesHeading) {
   };
 }
 
-// Detects secondary citations ("as cited in") and returns them as "review" warnings.
+// Secondary citations are introduced with „zitiert nach" (GZ, GÖ) or „zit.
+// nach" (HD); the English "as cited in" is flagged.
 function checkSecondaryCitations(extracted, referencesHeading) {
   const id = "secondary-citations";
-  const expected = 'APA discourages secondary citations ("as cited in"). Locate the original source when possible.';
-  const bodyText = getBodyText(extracted, referencesHeading);
-  const re = /\bas\s+cited\s+in\b[^)]{0,100}/gi;
-  const found = [];
-  let m;
-  while ((m = re.exec(bodyText)) !== null) {
-    found.push(bodyText.slice(m.index, m.index + Math.min(80, m[0].length + 20)).trim());
+  const findings = [];
+  let applicable = 0;
+
+  for (const p of getBodyParagraphs(extracted, referencesHeading)) {
+    for (const match of p.text.matchAll(new RegExp(SECONDARY_CITATION_RE.source, "giu"))) {
+      applicable += 1;
+      if (!/^as\s/i.test(match[0])) continue;
+      findings.push(findingInParagraph(id, "english-phrase", p, match.index, match[0].length));
+    }
   }
 
-  if (found.length === 0) {
-    return {
-      id, status: "pass", passed: true, expected, expectedText: expected,
-      foundText: "No secondary citations detected.",
-      applicable: 0, checked: 0, matched: 0, failed: 0, unknown: 0,
-      found: "No secondary citations", applicableParagraphs: 0, details: [], howToFix: [], resources: [],
-    };
-  }
-
-  return {
-    id, status: "review", passed: false, expected, expectedText: expected,
-    foundText: `${found.length} secondary citation${found.length === 1 ? "" : "s"} ("as cited in") detected. APA discourages these — try to find and cite the original source.`,
-    applicable: found.length, checked: found.length, matched: 0,
-    failed: 0, unknown: found.length,
-    found: `${found.length} secondary citation(s)`,
-    applicableParagraphs: 0,
-    details: found.map((s) => `Secondary citation: "…${s}…"`),
-    howToFix: [], resources: [APA_IN_TEXT_FORMAT_RESOURCE],
-  };
+  return citationRuleResult(id, findings, applicable);
 }
 
 // ─── Heading checks (numbered section headings) ──────────────────────────────

@@ -193,3 +193,57 @@ test("„im Druck“ is a Finding, corrected to „in Druck“", () => {
 test("„im Druck“ in an ordinary parenthesis is not a citation", () => {
   assertNoFindings("Das Buch (es ist gerade im Druck) erscheint bald.", "citation-in-press");
 });
+
+// ─── Personal communication: „persönliche Mitteilung“ with a German date ────
+
+const PERSONAL_BODY = [
+  "Die Daten wurden noch nicht veröffentlicht (J. A. Müller, persönliche Mitteilung, 3. März 2024).",
+  "S. Weber (persönliche Mitteilung, 15. Januar 2023) bestätigte den Befund (Gutmann, 2017).",
+];
+const PERSONAL_REFERENCES = ["Gutmann, P. (2017). Ein Buch. Hogrefe."];
+const withReferences = (body, references) => [...body, "Literaturverzeichnis", ...references].join("\n");
+
+test("personal communications with initials and a German date, not in the Reference list, give no Findings (GÖ)", () => {
+  assertNoFindings(withReferences(PERSONAL_BODY, PERSONAL_REFERENCES), "personal-communication");
+});
+
+test("English „personal communication“ is a Finding on the phrase, corrected to „persönliche Mitteilung“", () => {
+  const text = PERSONAL_BODY[0].replace("persönliche Mitteilung", "personal communication");
+  const finding = assertOneFinding(text, "personal-communication", "english-phrase", "personal communication");
+  assert.equal(finding.example, "persönliche Mitteilung");
+});
+
+test("an English date in a personal communication is a Finding on the citation", () => {
+  const text = PERSONAL_BODY[0].replace("3. März 2024", "March 3, 2024");
+  assertOneFinding(text, "personal-communication", "date",
+    "(J. A. Müller, persönliche Mitteilung, March 3, 2024)");
+});
+
+test("a personal communication without initials is a Finding on the citation", () => {
+  const text = PERSONAL_BODY[0].replace("J. A. Müller", "Müller");
+  assertOneFinding(text, "personal-communication", "initials", "(Müller, persönliche Mitteilung, 3. März 2024)");
+});
+
+test("a personal communication that also appears in the Reference list is a Finding on that Reference entry", () => {
+  const entry = "Müller, J. A. (2024). Persönliche Mitteilung per E-Mail.";
+  const text = withReferences(PERSONAL_BODY, [...PERSONAL_REFERENCES, entry]);
+  const finding = assertOneFinding(text, "personal-communication", "in-reference-list", entry, undefined);
+  assert.match(finding.message, /Literaturverzeichnis/);
+});
+
+// ─── Secondary citations: „zitiert nach“ ────────────────────────────────────
+
+const SECONDARY_CORRECT = [
+  "Das Lernen wird so erklärt (Reiner, 1957, zitiert nach Brandl, 2014, S. 3).",
+  "Ausubel (1960, zit. nach Mietzel, 1975, S. 251) beschreibt das.",
+].join("\n");
+
+test("„zitiert nach“ and „zit. nach“ give no Findings (GZ, HD)", () => {
+  assertNoFindings(SECONDARY_CORRECT, "secondary-citations");
+});
+
+test("English „as cited in“ is a Finding on the phrase, corrected to „zitiert nach“", () => {
+  const text = SECONDARY_CORRECT.replace("zitiert nach", "as cited in");
+  const finding = assertOneFinding(text, "secondary-citations", "english-phrase", "as cited in");
+  assert.equal(finding.example, "zitiert nach");
+});

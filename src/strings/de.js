@@ -147,15 +147,64 @@ const rules = {
     name: "Persönliche Mitteilungen",
     category: "citations",
     howToFix: [
-        "Personal communications (interviews, emails, conversations) are cited in the text only — do not add them to the References list.",
-        "Format: (F. M. Last, personal communication, Month Day, Year) — use the person's full initials and last name.",
-        "Example: (J. A. Smith, personal communication, March 15, 2024).",
+        "Persönliche Mitteilungen (Gespräche, E-Mails, Interviews) zitierst du nur im Text – sie gehören nicht ins Literaturverzeichnis.",
+        "Form: (Initialen Nachname, persönliche Mitteilung, Tag. Monat Jahr) – mit allen Initialen und einem deutschen Datum.",
+        "Beispiel: (J. A. Müller, persönliche Mitteilung, 3. März 2024) oder J. A. Müller (persönliche Mitteilung, 3. März 2024).",
     ],
+    card: {
+      expected: "Persönliche Mitteilungen stehen nur im Text, mit Initialen und deutschem Datum: (J. A. Müller, persönliche Mitteilung, 3. März 2024).",
+      foundPass: "Persönliche Mitteilungen sind richtig zitiert.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Stelle bei den persönlichen Mitteilungen ist nicht richtig."
+          : `${count} Stellen bei den persönlichen Mitteilungen sind nicht richtig.`,
+    },
+    findings: {
+      "english-phrase": {
+        message: "In einem deutschen Text heißt es „persönliche Mitteilung“, nicht „personal communication“.",
+        howToFix: "Ersetze „personal communication“ durch „persönliche Mitteilung“.",
+        example: "persönliche Mitteilung",
+      },
+      initials: {
+        message: "Bei einer persönlichen Mitteilung nennst du die Initialen und den Nachnamen der Person.",
+        howToFix: "Setze die Initialen vor den Nachnamen.",
+        example: "(J. A. Müller, persönliche Mitteilung, 3. März 2024)",
+      },
+      date: {
+        message: "Bei einer persönlichen Mitteilung steht das genaue Datum auf Deutsch: Tag, Monat, Jahr.",
+        howToFix: "Gib das Datum in der Form „3. März 2024“ an.",
+        example: "(J. A. Müller, persönliche Mitteilung, 3. März 2024)",
+      },
+      "in-reference-list": {
+        message: "Persönliche Mitteilungen sind nicht nachprüfbar und gehören deshalb nicht ins Literaturverzeichnis.",
+        howToFix: "Lösche diese Literaturangabe; die Zitation im Text genügt.",
+        example: "(J. A. Müller, persönliche Mitteilung, 3. März 2024) – nur im Text",
+      },
+    },
   },
   "secondary-citations": {
     name: "Sekundärzitate („zitiert nach“)",
     category: "citations",
-    howToFix: [],
+    howToFix: [
+        "Zitierst du eine Quelle, die du nur aus einer anderen kennst, schreibst du „zitiert nach“: (Reiner, 1957, zitiert nach Brandl, 2014, S. 3).",
+        "Nicht „as cited in“.",
+        "Hinweis: Ins Literaturverzeichnis gehört nur die Quelle, die du gelesen hast (hier Brandl, 2014). Zitiere wenn möglich das Original.",
+    ],
+    card: {
+      expected: "Sekundärzitate stehen mit „zitiert nach“: (Reiner, 1957, zitiert nach Brandl, 2014, S. 3).",
+      foundPass: "Sekundärzitate stehen richtig mit „zitiert nach“ oder es gibt keine.",
+      foundFail: (count) =>
+        count === 1
+          ? "1 Sekundärzitat verwendet „as cited in“."
+          : `${count} Sekundärzitate verwenden „as cited in“.`,
+    },
+    findings: {
+      "english-phrase": {
+        message: "In einem deutschen Text heißt es „zitiert nach“, nicht „as cited in“.",
+        howToFix: "Ersetze „as cited in“ durch „zitiert nach“.",
+        example: "zitiert nach",
+      },
+    },
   },
   "citation-ampersand": {
     name: "„&“ und „und“ in Zitationen",
